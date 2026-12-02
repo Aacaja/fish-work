@@ -1,0 +1,5 @@
+dist/
+*.exe
+/windiag
+.windiag/
+coverage.out

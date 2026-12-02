@@ -1,0 +1,30 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Run unit tests
+        run: go test -v -race ./...
+
+      - name: Build Windows binaries
+        run: ./scripts/build-windows.sh windiag.exe
+
+      - name: Upload Windows executable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windiag-windows
+          path: dist/*.exe
