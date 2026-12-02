@@ -39,10 +39,10 @@
 
 ## 快速开始
 
-### 1. 编译 Windows 单文件 `.exe`
+### 1. 编译 Windows x64 单文件 `.exe`
 
 ```bash
-# 默认编译生成 dist/windiag.exe（amd64）与 dist/windiag-arm64.exe
+# 默认编译生成 Windows x64 (amd64) 单文件：dist/windiag.exe
 ./scripts/build-windows.sh
 
 # 也可以自定义任意伪装文件名，例如：
