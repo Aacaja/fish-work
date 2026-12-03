@@ -36,7 +36,43 @@ func (m *AppModel) settingsRows() []settingRow {
 
 	return []settingRow{
 		{
-			Name:  "阅读伪装皮肤",
+			Name:  "MD 文档内嵌文本框模式",
+			Value: onOff(m.cfg.DocMode),
+			Apply: func(int) {
+				m.cfg.DocMode = !m.cfg.DocMode
+				if m.cfg.DocMode {
+					m.ensureFallbackDoc()
+				}
+				if m.rawChapterText != "" {
+					m.relayoutKeepingPos()
+				}
+			},
+		},
+		{
+			Name:  "MD 内嵌文本框伪装样式",
+			Value: DocBoxStyleLabel(m.cfg.DocBoxStyle),
+			Apply: func(int) {
+				m.cfg.DocBoxStyle = nextStringCycle(allDocBoxStyles, m.cfg.DocBoxStyle)
+			},
+		},
+		{
+			Name:  "MD 内嵌文本框位置",
+			Value: DocBoxPosLabel(m.cfg.DocBoxPos),
+			Apply: func(int) {
+				m.cfg.DocBoxPos = nextStringCycle(allDocBoxPos, m.cfg.DocBoxPos)
+			},
+		},
+		{
+			Name:  "MD 内嵌文本框高度",
+			Value: fmt.Sprintf("%d 行", m.cfg.DocBoxLines),
+			Apply: func(d int) {
+				steps := []int{3, 4, 5, 6, 8, 10, 12}
+				m.cfg.DocBoxLines = stepCycle(steps, m.cfg.DocBoxLines, d)
+				m.clampScroll()
+			},
+		},
+		{
+			Name:  "阅读伪装皮肤 (命令行模式)",
 			Value: disguise.ThemeLabel(disguise.ThemeID(m.cfg.DisguiseTheme)),
 			Apply: func(int) {
 				m.cfg.DisguiseTheme = string(disguise.NextTheme(m.cfg.DisguiseTheme))

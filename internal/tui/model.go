@@ -10,6 +10,7 @@ import (
 	"github.com/Aacaja/fish-work/internal/api"
 	"github.com/Aacaja/fish-work/internal/config"
 	"github.com/Aacaja/fish-work/internal/disguise"
+	"github.com/Aacaja/fish-work/internal/markdown"
 	"github.com/Aacaja/fish-work/internal/reader"
 	syncmgr "github.com/Aacaja/fish-work/internal/sync"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -113,6 +114,17 @@ type AppModel struct {
 
 	// Settings state
 	settingsCursor int
+
+	// Markdown Doc-Embed state
+	docFiles        []string
+	docFileIdx      int
+	doc             *markdown.Document
+	docScroll       int
+	docFocusMD      bool
+	docBossShowFake bool
+	docPickerCursor int
+	docPathInput    textinput.Model
+	docPathTyping   bool
 }
 
 // NewAppModel constructs the TUI application model.
@@ -121,31 +133,42 @@ func NewAppModel(cfg *config.Config, dataDir string, demoMode bool) *AppModel {
 	client.SetCredentials(cfg.Username, cfg.Password(), cfg.AccessToken, cfg.SessionCookie)
 
 	m := &AppModel{
-		cfg:          cfg,
-		dataDir:      dataDir,
-		client:       client,
-		cache:        syncmgr.NewChapterCache(dataDir, cfg.LocalCacheMaxChapters),
-		progress:     syncmgr.NewProgressManager(dataDir),
-		demoMode:     demoMode,
-		width:        100,
-		height:       30,
-		view:         viewLogin,
-		boss:         disguise.NewBossState(disguise.BossSceneID(cfg.BossScene)),
-		lastActivity: time.Now(),
-		syncState:    "OK",
-		sessionStart: time.Now(),
-		searchPage:   1,
-		searchLastIdx: -1,
-		sourceLastIdx: -1,
+		cfg:            cfg,
+		dataDir:        dataDir,
+		client:         client,
+		cache:          syncmgr.NewChapterCache(dataDir, cfg.LocalCacheMaxChapters),
+		progress:       syncmgr.NewProgressManager(dataDir),
+		demoMode:       demoMode,
+		width:          100,
+		height:         30,
+		view:           viewLogin,
+		boss:           disguise.NewBossState(disguise.BossSceneID(cfg.BossScene)),
+		lastActivity:   time.Now(),
+		syncState:      "OK",
+		sessionStart:   time.Now(),
+		searchPage:     1,
+		searchLastIdx:  -1,
+		sourceLastIdx:  -1,
 		bookSearchLast: -1,
 	}
 
 	m.initInputs()
+	if cfg.DocPath != "" {
+		if err := m.LoadDocTarget(cfg.DocPath); err != nil {
+			m.ensureFallbackDoc()
+			m.statusMsg = "doc fallback: " + err.Error()
+		}
+	} else if cfg.DocMode {
+		m.ensureFallbackDoc()
+	}
+
 	if demoMode {
 		m.view = viewShelf
 		m.books = demoBooks()
 		m.groups = demoGroups()
-		m.statusMsg = "DEMO MODE"
+		if m.statusMsg == "" {
+			m.statusMsg = "DEMO MODE"
+		}
 	} else if cfg.AccessToken != "" || (cfg.Username != "" && cfg.Password() != "") {
 		m.view = viewShelf
 		m.shelfLoading = true
@@ -199,6 +222,12 @@ func (m *AppModel) initInputs() {
 	m.bookSearchInput = textinput.New()
 	m.bookSearchInput.Placeholder = "search in current book..."
 	m.bookSearchInput.Width = 36
+
+	m.docPathInput = textinput.New()
+	m.docPathInput.Placeholder = "./README.md or ./docs"
+	m.docPathInput.SetValue(m.cfg.DocPath)
+	m.docPathInput.CharLimit = 260
+	m.docPathInput.Width = 48
 }
 
 func (m *AppModel) Init() tea.Cmd {
@@ -242,6 +271,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		if m.doc != nil {
+			m.doc.Wrap(max(m.width-2, 24))
+		}
 		if m.view == viewReader && m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
@@ -292,6 +324,17 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseMsg:
 		m.lastActivity = time.Now()
+		// In DocMode (even while disguised in pure-MD boss mode!), mouse wheel smoothly scrolls the real Markdown document!
+		if m.cfg.DocMode && (m.view == viewReader || (m.bossMode && !m.docBossShowFake)) {
+			if msg.Button == tea.MouseButtonWheelDown {
+				m.scrollDoc(3)
+				return m, nil
+			}
+			if msg.Button == tea.MouseButtonWheelUp {
+				m.scrollDoc(-3)
+				return m, nil
+			}
+		}
 		if m.bossMode {
 			return m, nil
 		}
@@ -351,6 +394,8 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateBookSearch(msg)
 		case viewSettings:
 			return m.updateSettings(msg)
+		case viewDocPicker:
+			return m.updateDocPicker(msg)
 		}
 
 	// Async responses
@@ -596,6 +641,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *AppModel) View() string {
 	if m.bossMode {
+		if m.cfg.DocMode && !m.docBossShowFake {
+			return m.renderPureDocBoss()
+		}
 		return m.boss.Render(m.width, m.height, m.cfg.LowColorMode)
 	}
 	if m.showHelp {
@@ -620,6 +668,8 @@ func (m *AppModel) View() string {
 		return m.viewBookSearch()
 	case viewSettings:
 		return m.viewSettings()
+	case viewDocPicker:
+		return m.viewDocPicker()
 	default:
 		return ""
 	}
@@ -635,6 +685,7 @@ func (m *AppModel) isBossKey(keyStr string) bool {
 
 func (m *AppModel) enterBossMode() tea.Cmd {
 	m.bossMode = true
+	m.docBossShowFake = false
 	m.showHelp = false
 	m.boss.Scene = disguise.BossSceneID(m.cfg.BossScene)
 	if m.progressDirty && !m.demoMode && m.currentBook.BookURL != "" {
@@ -663,9 +714,37 @@ func (m *AppModel) updateBossMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.lastBossPress = now
 		return m, nil
 	}
-	// While in boss mode, Tab cycles fake work scenes; typing/Enter plays realistic CLI theater!
+
+	// In DocMode pure-MD boss disguise, user can keep scrolling the real Markdown doc seamlessly!
+	if m.cfg.DocMode && !m.docBossShowFake {
+		pageStep := max(m.height-5, 5)
+		switch k {
+		case "j", "down":
+			m.scrollDoc(3)
+		case "k", "up":
+			m.scrollDoc(-3)
+		case "pgdown", " ", "ctrl+d":
+			m.scrollDoc(pageStep)
+		case "pgup", "ctrl+u":
+			m.scrollDoc(-pageStep)
+		case "g":
+			m.docScroll = 0
+		case "G":
+			m.scrollDoc(100000)
+		case "tab":
+			// Switch from pure MD doc to fake Windows CLI boss screen if desired
+			m.docBossShowFake = true
+		}
+		return m, nil
+	}
+
+	// While in CLI boss mode, Tab cycles fake work scenes (or back to pure MD); typing/Enter plays realistic CLI theater!
 	switch k {
 	case "tab":
+		if m.cfg.DocMode && m.boss.Scene == disguise.AllBossScenes[len(disguise.AllBossScenes)-1] {
+			m.docBossShowFake = false
+			return m, nil
+		}
 		next := disguise.NextBossScene(string(m.boss.Scene))
 		m.boss.Scene = next
 		m.cfg.BossScene = string(next)

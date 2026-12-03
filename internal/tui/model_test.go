@@ -66,3 +66,83 @@ func TestBossKeyAndBlurAutoDisguise(t *testing.T) {
 		t.Fatalf("rapid double backtick should restore from bossMode")
 	}
 }
+
+func TestDocEmbedDualScrollAndPureMDBoss(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.DocMode = true
+	cfg.DocBoxStyle = "quote"
+	cfg.DocBoxPos = "bottom"
+	cfg.DocBoxLines = 4
+
+	m := NewAppModel(cfg, dir, true)
+	m.Update(tea.WindowSizeMsg{Width: 96, Height: 28})
+	cmd := m.openBook(m.books[0])
+	if cmd != nil {
+		msg := cmd()
+		_, cmd2 := m.Update(msg)
+		if cmd2 != nil {
+			m.Update(cmd2())
+		}
+	}
+
+	// Render all 3 styles & 3 positions
+	for _, st := range allDocBoxStyles {
+		for _, pos := range allDocBoxPos {
+			m.cfg.DocBoxStyle = st
+			m.cfg.DocBoxPos = pos
+			v := m.View()
+			if !strings.Contains(v, "DOC //") {
+				t.Fatalf("expected MD doc header in style=%s pos=%s", st, pos)
+			}
+		}
+	}
+	m.cfg.DocBoxStyle = "quote"
+	m.cfg.DocBoxPos = "bottom"
+
+	// PgDn globally scrolls MD document without moving novel box offset
+	origNovelOff := m.lineOffset
+	m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	if m.docScroll <= 0 {
+		t.Fatalf("expected PgDn to scroll MD doc globally, docScroll=%d", m.docScroll)
+	}
+	if m.lineOffset != origNovelOff {
+		t.Fatalf("expected novel offset unchanged on PgDn, got %d vs %d", m.lineOffset, origNovelOff)
+	}
+
+	// j scrolls embedded novel box independently without changing docScroll
+	prevDocScroll := m.docScroll
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	if m.lineOffset <= origNovelOff {
+		t.Fatalf("expected j to scroll embedded novel box, got %d", m.lineOffset)
+	}
+	if m.docScroll != prevDocScroll {
+		t.Fatalf("expected docScroll unchanged when scrolling box")
+	}
+
+	// Boss key in DocMode hides embedded novel box completely leaving ONLY pure MD doc!
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'`'}})
+	if !m.bossMode {
+		t.Fatalf("expected bossMode=true")
+	}
+	pureView := m.View()
+	if strings.Contains(pureView, "演示章节") || strings.Contains(pureView, "Note (") {
+		t.Fatalf("pure MD boss screen leaked embedded novel content!")
+	}
+	if !strings.Contains(pureView, "READ-ONLY") {
+		t.Fatalf("expected pure MD read-only footer in boss mode")
+	}
+
+	// Even in pure-MD boss mode, user can keep scrolling the real MD document!
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	if m.docScroll >= prevDocScroll {
+		t.Fatalf("expected k in pure-MD boss mode to scroll MD up")
+	}
+
+	// Ctrl+R restores embedded novel box
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if m.bossMode {
+		t.Fatalf("expected ctrl+r to restore from pure-MD boss mode")
+	}
+}
+

@@ -42,6 +42,11 @@ type Config struct {
 	LowColorMode          bool              `json:"low_color_mode"`
 	LastBookURL           string            `json:"last_book_url"`
 	BookAliases           map[string]string `json:"book_aliases,omitempty"`
+	DocPath               string            `json:"doc_path,omitempty"`
+	DocMode               bool              `json:"doc_mode"`
+	DocBoxStyle           string            `json:"doc_box_style"`
+	DocBoxPos             string            `json:"doc_box_pos"`
+	DocBoxLines           int               `json:"doc_box_lines"`
 }
 
 // DefaultConfig returns sensible stealth-first defaults tailored for office command line usage.
@@ -66,6 +71,9 @@ func DefaultConfig() *Config {
 		LocalCacheMaxChapters: 120,
 		LowColorMode:          false,
 		BookAliases:           map[string]string{},
+		DocBoxStyle:           "quote",
+		DocBoxPos:             "bottom",
+		DocBoxLines:           5,
 	}
 }
 
@@ -176,6 +184,15 @@ func (c *Config) normalize() {
 	}
 	if c.BookAliases == nil {
 		c.BookAliases = map[string]string{}
+	}
+	if c.DocBoxStyle == "" {
+		c.DocBoxStyle = "quote"
+	}
+	if c.DocBoxPos == "" {
+		c.DocBoxPos = "bottom"
+	}
+	if c.DocBoxLines <= 0 {
+		c.DocBoxLines = 5
 	}
 }
 

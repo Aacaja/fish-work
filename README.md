@@ -49,21 +49,27 @@
 ./scripts/build-windows.sh sysmon.exe
 ```
 
-### 2. 在 Windows 终端中运行
+### 2. 在 Windows 终端 / VS Code 终端中运行
 
 ```powershell
-# 直接启动（默认连接 https://reader.acaja.vip）
-.\windiag.exe
+# 【强烈推荐】真实 Markdown 文档 + 内嵌可控小说框模式（只读原文件，绝不污染 Git）
+.\windiag.exe --doc .\README.md
+.\windiag.exe --doc .\docs --doc-style quote --doc-lines 5
 
-# 离线演示模式（无需登录，立即体验 5 套伪装皮肤与老板键）
-.\windiag.exe --demo
+# 离线演示模式（先体验 MD 内嵌框 / 5 套皮肤 / 老板键）
+.\windiag.exe --demo --doc .\README.md
+
+# 常规命令行伪装模式（默认连接 https://reader.acaja.vip）
+.\windiag.exe
 
 # 经典老版 cmd.exe 可选加 --low-color 使用 16 色中性配色
 .\windiag.exe --low-color
-
-# 指定自定义服务器或窗口标题
-.\windiag.exe --server https://reader.acaja.vip --title "Command Prompt - ipconfig"
 ```
+
+> **MD 文档内嵌模式（`--doc`）玩法**：
+> - **全局上下翻页真实 MD**：鼠标滚轮、`PgUp`/`PgDn`、`Ctrl+U`/`Ctrl+D`（或按 `Tab` 切到文档焦点后用 `↑`/`↓`）随时全局翻看项目 `.md` 文档。
+> - **独立控制内嵌小说框**：`j`/`k`、`↑`/`↓`、`Alt+↑`/`Alt+↓`、`Space` 独立滚动小说框；按 `t` 切换伪装框样式（`quote` 引用注释块 / `code` 代码块 / `box` 边框），按 `P` 切换嵌入位置（底部 / 正文中央 / 内联段落流），按 `-`/`+` 调节框高度，按 `O` 随时切换目录内其他 `.md` 文件。
+> - **无痕老板键（`` ` ``）**：按下 `` ` ``（或窗口失焦/闲置）时，内嵌小说框**瞬间消失**，全屏只剩下 100% 纯净的真实项目 `.md` 文档，且在伪装态下**依然可以继续上下翻页看真实文档**；按 `Ctrl+R` 或双击 `` ` `` 恢复小说框。
 
 ---
 

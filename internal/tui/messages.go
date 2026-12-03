@@ -16,6 +16,7 @@ const (
 	viewBookmarks
 	viewBookSearch
 	viewSettings
+	viewDocPicker
 )
 
 type tickBossMsg struct{}

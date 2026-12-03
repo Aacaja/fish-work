@@ -11,7 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-var version = "1.0.0"
+var version = "1.1.0"
 
 func main() {
 	initPlatformConsole()
@@ -23,6 +23,9 @@ func main() {
 	titleFlag := flag.String("title", "", "Override disguised terminal window title")
 	dataDirFlag := flag.String("data-dir", "", "Override config/cache storage directory")
 	lowColorFlag := flag.Bool("low-color", false, "Force classic CMD 16-color safe palette")
+	docFlag := flag.String("doc", "", "Open a local Markdown file or project docs folder with embedded novel box")
+	docStyleFlag := flag.String("doc-style", "", "Embedded box style in --doc mode: quote | code | box")
+	docLinesFlag := flag.Int("doc-lines", 0, "Embedded novel box height in lines in --doc mode (default: 5)")
 	demoFlag := flag.Bool("demo", false, "Launch offline demo mode to preview disguise skins & boss screens")
 	verFlag := flag.Bool("version", false, "Print version")
 	flag.Parse()
@@ -61,6 +64,16 @@ func main() {
 	}
 	if *lowColorFlag {
 		cfg.LowColorMode = true
+	}
+	if *docFlag != "" {
+		cfg.DocPath = *docFlag
+		cfg.DocMode = true
+	}
+	if *docStyleFlag != "" {
+		cfg.DocBoxStyle = *docStyleFlag
+	}
+	if *docLinesFlag > 0 {
+		cfg.DocBoxLines = *docLinesFlag
 	}
 
 	model := tui.NewAppModel(cfg, dataDir, *demoFlag)
