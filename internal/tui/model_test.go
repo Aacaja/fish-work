@@ -209,4 +209,56 @@ func TestChineseIMEAndMouseWheel(t *testing.T) {
 	}
 }
 
+func TestTruePageTurnZeroOverlap(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.DocMode = true
+	cfg.DocBoxLines = 5
+	m := NewAppModel(cfg, dir, true)
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+
+	cmd := m.openBook(m.books[0])
+	if cmd != nil {
+		msg := cmd()
+		_, cmd2 := m.Update(msg)
+		if cmd2 != nil {
+			m.Update(cmd2())
+		}
+	}
+
+	total := len(m.wrappedLines)
+	if total <= 10 {
+		t.Fatalf("expected demo chapter to wrap into >10 lines, got %d", total)
+	}
+
+	// Page 1: offset 0 -> Space -> Page 2: exact offset 5 (zero overlap!)
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	if m.lineOffset != 5 {
+		t.Fatalf("expected exact page turn to offset 5 (zero overlap), got %d", m.lineOffset)
+	}
+
+	// Space again -> exact offset 10
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	if m.lineOffset != 10 {
+		t.Fatalf("expected exact page turn to offset 10, got %d", m.lineOffset)
+	}
+
+	// Keep pressing Space until the last partial page; ensure it never snaps backwards to repeat lines
+	prev := m.lineOffset
+	for m.chapterIndex == 0 {
+		_, nextCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+		if m.chapterIndex == 0 {
+			if m.lineOffset != prev+5 {
+				t.Fatalf("expected monotonic +5 page turn without snapping back, prev=%d got=%d total=%d", prev, m.lineOffset, total)
+			}
+			prev = m.lineOffset
+		}
+		_ = nextCmd
+	}
+	if m.chapterIndex != 1 {
+		t.Fatalf("expected advancing to chapter 1 after last page, got %d", m.chapterIndex)
+	}
+}
+
+
 

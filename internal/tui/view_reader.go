@@ -65,8 +65,7 @@ func (m *AppModel) relayoutWithTargetRune(targetRune int) {
 }
 
 func (m *AppModel) clampScroll() {
-	_, bodyH := m.readerContentBox()
-	maxOff := len(m.wrappedLines) - bodyH
+	maxOff := len(m.wrappedLines) - 1
 	if maxOff < 0 {
 		maxOff = 0
 	}
@@ -78,22 +77,59 @@ func (m *AppModel) clampScroll() {
 	}
 }
 
+// pageDown turns forward by an exact full viewport height with ZERO overlapping lines.
+func (m *AppModel) pageDown() tea.Cmd {
+	if len(m.wrappedLines) == 0 {
+		return nil
+	}
+	_, bodyH := m.readerContentBox()
+	if bodyH < 1 {
+		bodyH = 1
+	}
+	next := m.lineOffset + bodyH
+	if next >= len(m.wrappedLines) {
+		return m.gotoChapter(m.chapterIndex+1, 0)
+	}
+	m.lineOffset = next
+	m.recordLocalProgress(true)
+	return nil
+}
+
+// pageUp turns backward by an exact full viewport height with ZERO overlapping lines.
+func (m *AppModel) pageUp() tea.Cmd {
+	if len(m.wrappedLines) == 0 {
+		return nil
+	}
+	_, bodyH := m.readerContentBox()
+	if bodyH < 1 {
+		bodyH = 1
+	}
+	if m.lineOffset <= 0 {
+		if m.chapterIndex > 0 {
+			return m.gotoChapter(m.chapterIndex-1, 0)
+		}
+		return nil
+	}
+	m.lineOffset -= bodyH
+	if m.lineOffset < 0 {
+		m.lineOffset = 0
+	}
+	m.recordLocalProgress(true)
+	return nil
+}
+
 func (m *AppModel) scrollDown(lines int) tea.Cmd {
 	if len(m.wrappedLines) == 0 {
 		return nil
 	}
 	_, bodyH := m.readerContentBox()
-	maxOff := len(m.wrappedLines) - bodyH
-	if maxOff < 0 {
-		maxOff = 0
-	}
-	if m.lineOffset >= maxOff {
+	if m.lineOffset+bodyH >= len(m.wrappedLines) {
 		// Reached bottom of chapter -> advance to next chapter automatically
 		return m.gotoChapter(m.chapterIndex+1, 0)
 	}
 	m.lineOffset += lines
-	if m.lineOffset > maxOff {
-		m.lineOffset = maxOff
+	if m.lineOffset >= len(m.wrappedLines) {
+		m.lineOffset = len(m.wrappedLines) - 1
 	}
 	m.recordLocalProgress(true)
 	return nil
@@ -142,7 +178,6 @@ func (m *AppModel) gotoChapter(idx int, charPos int) tea.Cmd {
 func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	_, bodyH := m.readerContentBox()
-	pageStep := max(bodyH-1, 1)
 	docPageStep := max(m.height-8, 5)
 
 	switch k {
@@ -170,13 +205,13 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.scrollDoc(docPageStep)
 			return m, nil
 		}
-		return m, m.scrollDown(pageStep)
+		return m, m.pageDown()
 	case "ctrl+u":
 		if m.cfg.DocMode {
 			m.scrollDoc(-docPageStep)
 			return m, nil
 		}
-		return m, m.scrollUp(pageStep)
+		return m, m.pageUp()
 
 	case "j", "down":
 		if m.cfg.DocMode && m.docFocusMD {
@@ -195,17 +230,17 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.scrollDoc(docPageStep)
 			return m, nil
 		}
-		return m, m.scrollDown(pageStep)
+		return m, m.pageDown()
 	case "pgup":
 		if m.cfg.DocMode {
 			m.scrollDoc(-docPageStep)
 			return m, nil
 		}
-		return m, m.scrollUp(pageStep)
+		return m, m.pageUp()
 	case " ", "f", "d":
-		return m, m.scrollDown(pageStep)
+		return m, m.pageDown()
 	case "u":
-		return m, m.scrollUp(pageStep)
+		return m, m.pageUp()
 	case "n", "right", "l":
 		return m, m.gotoChapter(m.chapterIndex+1, 0)
 	case "p", "left", "h":

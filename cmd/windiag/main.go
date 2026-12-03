@@ -11,7 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-var version = "1.2.1"
+var version = "1.2.2"
 
 func main() {
 	initPlatformConsole()
