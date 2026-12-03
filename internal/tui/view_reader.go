@@ -6,16 +6,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/api"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
 func (m *AppModel) readerContentBox() (boxWidth int, bodyLines int) {
 	if m.cfg.DocMode {
-		return m.docNovelBoxWidth(), m.docNovelBoxLines()
+		return m.docPanelWidth(), m.docPanelLines()
 	}
 	boxWidth = m.width
 	if m.cfg.ContentWidth > 0 && m.cfg.ContentWidth < boxWidth {
@@ -263,12 +263,11 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cfg.DocMode = !m.cfg.DocMode
 		if m.cfg.DocMode {
 			m.ensureFallbackDoc()
-			m.setStatus("doc-embed:ON", false)
+			m.setStatus("doc-panel:ON", false)
 		} else {
 			disguise.SetWindowTitle(m.cfg.WindowTitle)
-			m.setStatus("doc-embed:OFF", false)
+			m.setStatus("doc-panel:OFF", false)
 		}
-		_ = m.cfg.Save(m.dataDir)
 		if m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
@@ -283,7 +282,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "P":
 		if m.cfg.DocMode {
 			m.cfg.DocBoxPos = nextStringCycle(allDocBoxPos, m.cfg.DocBoxPos)
-			_ = m.cfg.Save(m.dataDir)
 			m.setStatus("pos:"+m.cfg.DocBoxPos, false)
 		}
 	case "V":
@@ -316,20 +314,17 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "t":
 		if m.cfg.DocMode {
 			m.cfg.DocBoxStyle = nextStringCycle(allDocBoxStyles, m.cfg.DocBoxStyle)
-			_ = m.cfg.Save(m.dataDir)
 			m.setStatus("box:"+m.cfg.DocBoxStyle, false)
 			return m, nil
 		}
 		next := disguise.NextTheme(m.cfg.DisguiseTheme)
 		m.cfg.DisguiseTheme = string(next)
-		_ = m.cfg.Save(m.dataDir)
 		if m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
-		m.setStatus("theme:"+string(next), false)
+		m.setStatus("style:"+string(next), false)
 	case "m":
 		m.cfg.MaskBookTitles = !m.cfg.MaskBookTitles
-		_ = m.cfg.Save(m.dataDir)
 	case "[":
 		w, _ := m.readerContentBox()
 		w -= 6
@@ -337,7 +332,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			w = 30
 		}
 		m.cfg.ContentWidth = w
-		_ = m.cfg.Save(m.dataDir)
 		if m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
@@ -350,7 +344,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cfg.ContentWidth >= m.width {
 			m.cfg.ContentWidth = 0
 		}
-		_ = m.cfg.Save(m.dataDir)
 		if m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
@@ -358,9 +351,8 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "-":
 		if m.cfg.DocMode {
 			m.cfg.DocBoxLines = max(3, m.cfg.DocBoxLines-1)
-			_ = m.cfg.Save(m.dataDir)
 			m.clampScroll()
-			m.setStatus(fmt.Sprintf("box:%d rows", m.cfg.DocBoxLines), false)
+			m.setStatus(fmt.Sprintf("panel:%d rows", m.cfg.DocBoxLines), false)
 			return m, nil
 		}
 		_, curH := m.readerContentBox()
@@ -369,15 +361,13 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			nh = 3
 		}
 		m.cfg.CompactLines = nh
-		_ = m.cfg.Save(m.dataDir)
 		m.clampScroll()
 		m.setStatus(fmt.Sprintf("rows:%d", nh), false)
 	case "+", "=":
 		if m.cfg.DocMode {
 			m.cfg.DocBoxLines = min(max(m.height-8, 3), m.cfg.DocBoxLines+1)
-			_ = m.cfg.Save(m.dataDir)
 			m.clampScroll()
-			m.setStatus(fmt.Sprintf("box:%d rows", m.cfg.DocBoxLines), false)
+			m.setStatus(fmt.Sprintf("panel:%d rows", m.cfg.DocBoxLines), false)
 			return m, nil
 		}
 		if m.cfg.CompactLines > 0 {
@@ -385,7 +375,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.cfg.CompactLines >= m.height-2 {
 				m.cfg.CompactLines = 0
 			}
-			_ = m.cfg.Save(m.dataDir)
 			m.clampScroll()
 		}
 	case "0":
@@ -394,7 +383,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cfg.DocMode {
 			m.cfg.DocBoxLines = 5
 		}
-		_ = m.cfg.Save(m.dataDir)
 		if m.rawChapterText != "" {
 			m.relayoutKeepingPos()
 		}
@@ -457,10 +445,6 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) cmdAddCurrentBookmark() tea.Cmd {
-	if m.demoMode {
-		m.setStatus("bm saved (demo)", false)
-		return nil
-	}
 	snippet := ""
 	if m.lineOffset >= 0 && m.lineOffset < len(m.wrappedLines) {
 		snippet = strings.TrimSpace(m.wrappedLines[m.lineOffset].Text)
@@ -482,7 +466,7 @@ func (m *AppModel) cmdAddCurrentBookmark() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
 		err := m.client.SaveBookmark(ctx, bm)
-		return bookActionMsg{message: "bookmark saved", err: err}
+		return bookActionMsg{message: "checkpoint saved", err: err}
 	}
 }
 
@@ -510,7 +494,6 @@ func (m *AppModel) viewReader() string {
 	}
 
 	var out []string
-	// In compact corner mode, push content to the bottom of the terminal so top looks empty/calm
 	if m.cfg.CompactLines > 0 {
 		padTop := m.height - (bodyH + 2)
 		for i := 0; i < padTop; i++ {
@@ -552,32 +535,27 @@ func (m *AppModel) renderHelpOverlay() string {
 	}
 
 	lines := []string{
-		hi.Render("  快捷键速查（按 ? / Esc / q 关闭帮助）"),
+		hi.Render("  WinDiag Key Reference (Press ? / Esc / q to close)"),
 		disguise.RenderDivider(m.width, m.cfg.LowColorMode),
-		hi.Render("  [全局伪装与应急]"),
-		norm.Render("    ` (反引号)       一键瞬切老板屏（MD 模式下直接隐藏小说框，仅留真实 MD 且可继续翻页）"),
-		norm.Render("    Ctrl+R / 双击 `  从老板屏恢复阅读（老板屏下 Tab 可在纯 MD / 假命令行间切换）"),
-		norm.Render("    Ctrl+X / Ctrl+C  立即同步进度并清屏无痕退出回真实命令行"),
-		norm.Render("    窗口失焦 / 闲置  自动触发老板伪装（可在设置中开关或调秒数）"),
+		hi.Render("  [Global Controls]"),
+		norm.Render("    ` (backtick)     Instant Standby Mode (hides panel in --doc mode)"),
+		norm.Render("    Ctrl+R / 2x `    Resume from Standby (Tab switches standby screen)"),
+		norm.Render("    Ctrl+X / Ctrl+C  Sync remote state and exit cleanly (RAM-only)"),
 		"",
-		hi.Render("  [MD 文档内嵌小说框模式 (--doc README.md 或阅读页按 M 开启)]"),
-		norm.Render("    鼠标滚轮 / PgUp / PgDn / Ctrl+U / Ctrl+D  全局上下翻页编译后的 MD 项目文档"),
-		norm.Render("    { / } 与 V                                上/下章节标题跳转  |  切换编译视图 <-> 源码视图"),
-		norm.Render("    j / k / ↑ / ↓ / Alt+↑↓ / Space            独立微滚/翻页内嵌小说文本框"),
-		norm.Render("    Tab                                       切换方向键焦点（小说框 <-> MD 文档）"),
-		norm.Render("    t / P / - / + / O / M                     换框样式(quote/code/box) / 换位置 / 调行数 / 选 MD 文件 / 开关模式"),
+		hi.Render("  [Markdown Document Mode (--doc or M)]"),
+		norm.Render("    Wheel / PgUpDn / Ctrl+U / Ctrl+D   Scroll compiled Markdown document"),
+		norm.Render("    { / }  |  V                        Prev/Next heading  |  Rendered/Source"),
+		norm.Render("    j / k / Up / Down / Alt+UpDn       Scroll embedded panel lines"),
+		norm.Render("    Space / f / d / u                  Exact full-page turn (zero overlap)"),
+		norm.Render("    Tab / Click                        Switch focus (Panel <-> Doc)"),
+		norm.Render("    t / P / - / + / O / M              Style / Pos / Rows / Open MD / Toggle"),
 		"",
-		hi.Render("  [阅读页面通用]"),
-		norm.Render("    n / p 或 → / ←        下一章 / 上一章"),
-		norm.Render("    [ / ]  与  0          调窄列宽 / 重置布局"),
-		norm.Render("    a                     开关免手定时自动微滚"),
-		norm.Render("    c / s / /             目录跳转 / 在线换源 / 书内全文搜索"),
-		norm.Render("    b / B                 查看云端书签 / 添加当前位置书签"),
-		norm.Render("    m / R / S / ,         书名脱敏开关 / 强制刷新本章 / 立即同步云端 / 设置"),
-		norm.Render("    q / Esc               同步进度并返回书架"),
-		"",
-		hi.Render("  [书架页面]"),
-		norm.Render("    Enter 打开  |  / 全网并发搜书  |  Tab 切换分组  |  f 书架过滤  |  r 刷新  |  L 切账号"),
+		hi.Render("  [Stream Navigation]"),
+		norm.Render("    n / p / Right / Left               Next / Prev segment"),
+		norm.Render("    [ / ] / 0  |  a                    Width / Reset  |  Auto-scroll"),
+		norm.Render("    c / s / / (Ctrl+F)                 Index / Mirrors / Grep content"),
+		norm.Render("    b / B  |  m / R / S / ,            Checkpoints / Mask / Reload / Sync / Config"),
+		norm.Render("    q / Esc                            Sync and return to inventory"),
 	}
 	for i := range lines {
 		lines[i] = reader.TruncateWidth(lines[i], m.width)

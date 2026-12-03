@@ -24,7 +24,7 @@ func LayoutChapter(raw string, maxWidth int, indentParagraph bool) ([]WrappedLin
 	}
 	normalized := normalizeText(raw)
 	if normalized == "" {
-		return []WrappedLine{{Text: "(本章暂无内容)", StartRune: 0}}, 0
+		return []WrappedLine{{Text: "(empty segment)", StartRune: 0}}, 0
 	}
 
 	rawParas := strings.Split(normalized, "\n")
@@ -57,7 +57,7 @@ func LayoutChapter(raw string, maxWidth int, indentParagraph bool) ([]WrappedLin
 	}
 
 	if len(lines) == 0 {
-		return []WrappedLine{{Text: "(本章暂无内容)", StartRune: 0}}, 0
+		return []WrappedLine{{Text: "(empty segment)", StartRune: 0}}, 0
 	}
 	return lines, runeCursor
 }

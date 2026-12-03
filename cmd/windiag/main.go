@@ -5,29 +5,31 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Aacaja/fish-work/internal/config"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/tui"
+	"windiag/internal/config"
+	"windiag/internal/disguise"
+	"windiag/internal/tui"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-var version = "1.2.2"
+var version = "1.3.0"
 
 func main() {
 	initPlatformConsole()
 
-	serverFlag := flag.String("server", "", "Override Reader3 server URL (default: https://reader.acaja.vip)")
-	themeFlag := flag.String("theme", "", "Disguise theme: office-cmd | log-tail | code-comment | build-output | man-page")
-	bossSceneFlag := flag.String("boss-scene", "", "Boss screen scene: office-diag | sys-monitor | build-log | git-shell")
-	bossKeyFlag := flag.String("boss-key", "", "Override boss key (default: `)")
-	titleFlag := flag.String("title", "", "Override disguised terminal window title")
-	dataDirFlag := flag.String("data-dir", "", "Override config/cache storage directory")
+	serverFlag := flag.String("server", "", "Remote sync endpoint URL")
+	endpointFlag := flag.String("endpoint", "", "Alias for --server")
+	themeFlag := flag.String("theme", "", "Stream style: office-cmd | log-tail | code-comment | build-output | man-page")
+	sceneFlag := flag.String("scene", "", "Standby screen: office-diag | sys-monitor | build-log | git-shell")
+	bossSceneFlag := flag.String("boss-scene", "", "Alias for --scene")
+	keyFlag := flag.String("standby-key", "", "Standby toggle key (default: `)")
+	bossKeyFlag := flag.String("boss-key", "", "Alias for --standby-key")
+	titleFlag := flag.String("title", "", "Terminal window title")
 	lowColorFlag := flag.Bool("low-color", false, "Force classic CMD 16-color safe palette")
-	noMouseFlag := flag.Bool("no-mouse", false, "Disable VT mouse tracking (lets VS Code terminal map wheel to arrows)")
-	docFlag := flag.String("doc", "", "Open a local Markdown file or project docs folder with embedded novel box")
-	docStyleFlag := flag.String("doc-style", "", "Embedded box style in --doc mode: quote | code | box")
-	docLinesFlag := flag.Int("doc-lines", 0, "Embedded novel box height in lines in --doc mode (default: 5)")
-	demoFlag := flag.Bool("demo", false, "Launch offline demo mode to preview disguise skins & boss screens")
+	noMouseFlag := flag.Bool("no-mouse", false, "Disable VT mouse tracking")
+	docFlag := flag.String("doc", "", "Open a local Markdown file or project docs folder")
+	docStyleFlag := flag.String("doc-style", "", "Embedded panel style in --doc mode: quote | code | box")
+	docLinesFlag := flag.Int("doc-lines", 0, "Embedded panel height in lines in --doc mode (default: 5)")
+	wipeFlag := flag.Bool("wipe", false, "Securely overwrite and remove any legacy cache directory from older versions")
 	verFlag := flag.Bool("version", false, "Print version")
 	flag.Parse()
 
@@ -36,26 +38,34 @@ func main() {
 		return
 	}
 
-	dataDir, err := config.DataDir(*dataDirFlag)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "init data dir failed: %v\n", err)
-		os.Exit(1)
+	if *wipeFlag {
+		n, err := config.WipeLegacyData()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "cleanup failed: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("cleanup complete (%d files securely removed)\n", n)
+		return
 	}
 
-	cfg, err := config.Load(dataDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "load config failed: %v\n", err)
-		os.Exit(1)
-	}
-
+	cfg := config.DefaultConfig()
 	if *serverFlag != "" {
 		cfg.ServerURL = *serverFlag
+	}
+	if *endpointFlag != "" {
+		cfg.ServerURL = *endpointFlag
 	}
 	if *themeFlag != "" {
 		cfg.DisguiseTheme = *themeFlag
 	}
+	if *sceneFlag != "" {
+		cfg.BossScene = *sceneFlag
+	}
 	if *bossSceneFlag != "" {
 		cfg.BossScene = *bossSceneFlag
+	}
+	if *keyFlag != "" {
+		cfg.BossKey = *keyFlag
 	}
 	if *bossKeyFlag != "" {
 		cfg.BossKey = *bossKeyFlag
@@ -76,8 +86,9 @@ func main() {
 	if *docLinesFlag > 0 {
 		cfg.DocBoxLines = *docLinesFlag
 	}
+	cfg.Normalize()
 
-	model := tui.NewAppModel(cfg, dataDir, *demoFlag)
+	model := tui.NewAppModel(cfg)
 
 	opts := []tea.ProgramOption{
 		tea.WithAltScreen(),
@@ -93,6 +104,5 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Keep a harmless title after clean exit
 	disguise.SetWindowTitle("Command Prompt")
 }

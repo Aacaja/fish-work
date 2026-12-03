@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/markdown"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/disguise"
+	"windiag/internal/markdown"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -26,27 +26,27 @@ func nextStringCycle(list []string, cur string) string {
 	return list[0]
 }
 
-// DocBoxStyleLabel returns a readable Chinese label for settings.
+// DocBoxStyleLabel returns a neutral label for settings.
 func DocBoxStyleLabel(style string) string {
 	switch style {
 	case "code":
-		return "code (MD 代码/日志块伪装)"
+		return "code (Markdown Code Fence)"
 	case "box":
-		return "box (MD 紧凑注记边框)"
+		return "box (Compact Framed Note)"
 	default:
-		return "quote (MD 引用注释块 > Note - 默认)"
+		return "quote (Markdown Blockquote > Note - default)"
 	}
 }
 
-// DocBoxPosLabel returns a readable Chinese label for settings.
+// DocBoxPosLabel returns a neutral label for settings.
 func DocBoxPosLabel(pos string) string {
 	switch pos {
 	case "middle":
-		return "middle (悬浮于 MD 正文中央)"
+		return "middle (Centered in Doc Viewport)"
 	case "inline":
-		return "inline (内联嵌入 MD 段落流中)"
+		return "inline (Inline within Doc Flow)"
 	default:
-		return "bottom (固定于 MD 视口底部 - 默认)"
+		return "bottom (Docked at Viewport Bottom - default)"
 	}
 }
 
@@ -106,8 +106,8 @@ func (m *AppModel) scrollDoc(delta int) {
 	}
 }
 
-// docNovelBoxWidth returns the inner text width for the embedded novel box inside MD mode.
-func (m *AppModel) docNovelBoxWidth() int {
+// docPanelWidth returns the inner text width for the embedded novel box inside MD mode.
+func (m *AppModel) docPanelWidth() int {
 	w := m.width - 6
 	if m.cfg.ContentWidth > 0 && m.cfg.ContentWidth < w {
 		w = m.cfg.ContentWidth
@@ -118,7 +118,7 @@ func (m *AppModel) docNovelBoxWidth() int {
 	return w
 }
 
-func (m *AppModel) docNovelBoxLines() int {
+func (m *AppModel) docPanelLines() int {
 	n := m.cfg.DocBoxLines
 	if n < 3 {
 		n = 3
@@ -130,8 +130,8 @@ func (m *AppModel) docNovelBoxLines() int {
 	return n
 }
 
-// renderEmbeddedNovelBox renders the disguised controllable novel text box blended into Markdown.
-func (m *AppModel) renderEmbeddedNovelBox() []string {
+// renderEmbeddedPanel renders the disguised controllable novel text box blended into Markdown.
+func (m *AppModel) renderEmbeddedPanel() []string {
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 	norm := lipgloss.NewStyle().Foreground(lipgloss.Color("250"))
 	codeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("248"))
@@ -141,8 +141,8 @@ func (m *AppModel) renderEmbeddedNovelBox() []string {
 		codeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
 	}
 
-	boxInnerW := m.docNovelBoxWidth()
-	bodyRows := m.docNovelBoxLines()
+	boxInnerW := m.docPanelWidth()
+	bodyRows := m.docPanelLines()
 	displayTitle := disguise.MaskTitle(m.currentBook.BookURL, m.currentBook.Name, m.cfg.MaskBookTitles, m.cfg.BookAliases)
 
 	pct := 0
@@ -262,7 +262,7 @@ func (m *AppModel) viewReaderDocMode() string {
 		dim = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 	}
 
-	boxLines := m.renderEmbeddedNovelBox()
+	boxLines := m.renderEmbeddedPanel()
 	boxH := len(boxLines)
 
 	var out []string
@@ -353,9 +353,9 @@ func (m *AppModel) viewReaderDocMode() string {
 
 // docBoxYRange returns the [startY, endY) terminal row span occupied by the embedded novel box.
 func (m *AppModel) docBoxYRange() (int, int) {
-	boxH := m.docNovelBoxLines() + 1
+	boxH := m.docPanelLines() + 1
 	if m.cfg.DocBoxStyle == "code" || m.cfg.DocBoxStyle == "box" {
-		boxH = m.docNovelBoxLines() + 2
+		boxH = m.docPanelLines() + 2
 	}
 	availH := max(m.height-3, boxH+2)
 	const headerOffset = 2 // header + divider
@@ -395,7 +395,6 @@ func (m *AppModel) updateDocPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				} else {
 					m.cfg.DocPath = target
 					m.cfg.DocMode = true
-					_ = m.cfg.Save(m.dataDir)
 					m.setStatus("opened "+m.doc.Title, false)
 					m.view = m.prevView
 					if m.rawChapterText != "" {
@@ -433,7 +432,6 @@ func (m *AppModel) updateDocPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.setStatus("open err: "+err.Error(), true)
 			} else {
 				m.cfg.DocMode = true
-				_ = m.cfg.Save(m.dataDir)
 				m.view = m.prevView
 				if m.rawChapterText != "" {
 					m.relayoutKeepingPos()
@@ -496,6 +494,6 @@ func (m *AppModel) viewDocPicker() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Open  [/]InputPath  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Open  [/]InputPath  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }

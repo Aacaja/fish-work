@@ -1,4 +1,4 @@
-module github.com/Aacaja/fish-work
+module windiag
 
 go 1.24.3
 

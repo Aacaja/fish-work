@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/reader"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -28,17 +28,17 @@ var AllBossScenes = []BossSceneID{
 	SceneGitShell,
 }
 
-// BossSceneLabel returns a human-readable label.
+// BossSceneLabel returns a neutral technical label.
 func BossSceneLabel(id BossSceneID) string {
 	switch id {
 	case SceneOfficeDiag:
-		return "office-diag (普通办公系统诊断/同步日志 - 默认)"
+		return "office-diag (System Health Log - default)"
 	case SceneSysMonitor:
-		return "sys-monitor (Windows 进程资源实时监控)"
+		return "sys-monitor (Process Resource Monitor)"
 	case SceneBuildLog:
-		return "build-log (工程持续编译与测试输出)"
+		return "build-log (Build & Test Output)"
 	case SceneGitShell:
-		return "git-shell (静态命令行 / 工作目录检查)"
+		return "git-shell (Workspace Shell Snapshot)"
 	default:
 		return string(id)
 	}

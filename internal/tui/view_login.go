@@ -1,11 +1,10 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -40,6 +39,10 @@ func (m *AppModel) updateLogin(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.loginErr = "endpoint url required"
 			return m, nil
 		}
+		if !strings.HasPrefix(server, "http://") && !strings.HasPrefix(server, "https://") {
+			server = "https://" + server
+			m.loginInputs[0].SetValue(server)
+		}
 		if user == "" || pass == "" {
 			m.loginErr = "account & credential required"
 			return m, nil
@@ -71,7 +74,7 @@ func (m *AppModel) viewLogin() string {
 	b = append(b, dim.Render(reader.TruncateWidth("C:\\Users\\Admin> windiag --connect-remote", m.width)))
 	b = append(b, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
 	b = append(b, "")
-	b = append(b, hi.Render("  Remote Telemetry Sync Authentication (Reader3)"))
+	b = append(b, hi.Render("  Remote Telemetry Sync Authentication (Memory-Only Session)"))
 	b = append(b, "")
 
 	labels := []string{"  Endpoint : ", "  Account  : ", "  Password : "}
@@ -89,10 +92,10 @@ func (m *AppModel) viewLogin() string {
 	} else if m.loginErr != "" {
 		b = append(b, errStyle.Render("  [WARN] "+m.loginErr))
 	} else {
-		b = append(b, dim.Render("  [INFO] Press Enter to sign in | Tab to switch field | ` Boss Key | Ctrl+X Exit"))
+		b = append(b, dim.Render("  [INFO] Enter to sign in | Tab switch field | ` Standby | Ctrl+X Exit"))
 	}
 
 	b = append(b, "")
-	b = append(b, dim.Render(fmt.Sprintf("  Config store: %s", m.dataDir)))
+	b = append(b, dim.Render("  Storage mode: RAM-only (zero local files written)"))
 	return strings.Join(b, "\n")
 }

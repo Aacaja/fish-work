@@ -34,13 +34,10 @@ type Client struct {
 	password    string
 }
 
-// NewClient creates a new Reader3 API client.
+// NewClient creates a new remote sync API client.
 func NewClient(serverURL, apiPrefix string) *Client {
 	jar, _ := cookiejar.New(nil)
 	serverURL = strings.TrimRight(strings.TrimSpace(serverURL), "/")
-	if serverURL == "" {
-		serverURL = "https://reader.acaja.vip"
-	}
 	apiPrefix = strings.TrimRight(strings.TrimSpace(apiPrefix), "/")
 	if apiPrefix == "" {
 		apiPrefix = "/reader3"

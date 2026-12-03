@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"github.com/Aacaja/fish-work/internal/api"
+	"windiag/internal/api"
 )
 
 type viewMode int

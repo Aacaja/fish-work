@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/api"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -44,13 +44,6 @@ func (m *AppModel) startGlobalSearch(reset bool) tea.Cmd {
 		m.searchPage++
 	}
 	m.searchBusy = true
-
-	if m.demoMode {
-		m.searchBusy = false
-		m.searchResults = demoBooks()
-		m.searchIsEnd = true
-		return nil
-	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	m.searchCancel = cancel
@@ -141,14 +134,14 @@ func (m *AppModel) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.startGlobalSearch(false)
 		}
 	case "a":
-		if len(m.searchResults) > 0 && m.searchCursor < len(m.searchResults) && !m.demoMode {
+		if len(m.searchResults) > 0 && m.searchCursor < len(m.searchResults) {
 			chosen := m.searchResults[m.searchCursor]
-			m.setStatus("adding to shelf...", false)
+			m.setStatus("adding item...", false)
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer cancel()
 				_, err := m.client.SaveBook(ctx, chosen)
-				return bookActionMsg{message: "added to shelf", reload: true, err: err}
+				return bookActionMsg{message: "added item", reload: true, err: err}
 			}
 		}
 	case "enter":
@@ -158,19 +151,15 @@ func (m *AppModel) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.searchCancel()
 			}
 			m.searchBusy = false
-			if !m.demoMode {
-				// Save to shelf automatically so Reader3 progress sync works cleanly, then open
-				return m, tea.Batch(
-					func() tea.Msg {
-						ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-						defer cancel()
-						_, err := m.client.SaveBook(ctx, chosen)
-						return bookActionMsg{message: "saved & opened", reload: true, err: err}
-					},
-					m.openBook(chosen),
-				)
-			}
-			return m, m.openBook(chosen)
+			return m, tea.Batch(
+				func() tea.Msg {
+					ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+					defer cancel()
+					_, err := m.client.SaveBook(ctx, chosen)
+					return bookActionMsg{message: "saved & opened", reload: true, err: err}
+				},
+				m.openBook(chosen),
+			)
 		}
 	case "q", "esc":
 		if m.searchCancel != nil {
@@ -245,6 +234,6 @@ func (m *AppModel) viewSearch() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Open+Add  [a]AddOnly  [/]NewQuery  [L]LoadMore  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Open+Add  [a]AddOnly  [/]NewQuery  [L]LoadMore  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }

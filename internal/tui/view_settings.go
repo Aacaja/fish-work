@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -17,26 +17,26 @@ type settingRow struct {
 }
 
 func (m *AppModel) settingsRows() []settingRow {
-	widthVal := "自适应全宽"
+	widthVal := "Auto"
 	if m.cfg.ContentWidth > 0 {
-		widthVal = fmt.Sprintf("%d 列", m.cfg.ContentWidth)
+		widthVal = fmt.Sprintf("%d cols", m.cfg.ContentWidth)
 	}
-	compactVal := "全高"
+	compactVal := "Full Height"
 	if m.cfg.CompactLines > 0 {
-		compactVal = fmt.Sprintf("底部微窗 %d 行", m.cfg.CompactLines)
+		compactVal = fmt.Sprintf("Bottom %d rows", m.cfg.CompactLines)
 	}
-	idleVal := "关闭"
+	idleVal := "Off"
 	if m.cfg.AutoDisguiseIdleSec > 0 {
-		idleVal = fmt.Sprintf("%d 秒无操作自动切老板屏", m.cfg.AutoDisguiseIdleSec)
+		idleVal = fmt.Sprintf("%ds idle -> standby", m.cfg.AutoDisguiseIdleSec)
 	}
-	autoScrollVal := "关闭"
+	autoScrollVal := "Off"
 	if m.cfg.AutoScrollSec > 0 {
-		autoScrollVal = fmt.Sprintf("每 %d 秒滚动 1 行", m.cfg.AutoScrollSec)
+		autoScrollVal = fmt.Sprintf("1 line / %ds", m.cfg.AutoScrollSec)
 	}
 
 	return []settingRow{
 		{
-			Name:  "MD 文档内嵌文本框模式",
+			Name:  "Markdown Panel Mode",
 			Value: onOff(m.cfg.DocMode),
 			Apply: func(int) {
 				m.cfg.DocMode = !m.cfg.DocMode
@@ -49,22 +49,22 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "MD 内嵌文本框伪装样式",
+			Name:  "Panel Frame Style",
 			Value: DocBoxStyleLabel(m.cfg.DocBoxStyle),
 			Apply: func(int) {
 				m.cfg.DocBoxStyle = nextStringCycle(allDocBoxStyles, m.cfg.DocBoxStyle)
 			},
 		},
 		{
-			Name:  "MD 内嵌文本框位置",
+			Name:  "Panel Position",
 			Value: DocBoxPosLabel(m.cfg.DocBoxPos),
 			Apply: func(int) {
 				m.cfg.DocBoxPos = nextStringCycle(allDocBoxPos, m.cfg.DocBoxPos)
 			},
 		},
 		{
-			Name:  "MD 内嵌文本框高度",
-			Value: fmt.Sprintf("%d 行", m.cfg.DocBoxLines),
+			Name:  "Panel Height",
+			Value: fmt.Sprintf("%d rows", m.cfg.DocBoxLines),
 			Apply: func(d int) {
 				steps := []int{3, 4, 5, 6, 8, 10, 12}
 				m.cfg.DocBoxLines = stepCycle(steps, m.cfg.DocBoxLines, d)
@@ -72,7 +72,7 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "阅读伪装皮肤 (命令行模式)",
+			Name:  "CLI Stream Style",
 			Value: disguise.ThemeLabel(disguise.ThemeID(m.cfg.DisguiseTheme)),
 			Apply: func(int) {
 				m.cfg.DisguiseTheme = string(disguise.NextTheme(m.cfg.DisguiseTheme))
@@ -82,7 +82,7 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "默认老板键场景",
+			Name:  "Default Standby Screen",
 			Value: disguise.BossSceneLabel(disguise.BossSceneID(m.cfg.BossScene)),
 			Apply: func(int) {
 				m.cfg.BossScene = string(disguise.NextBossScene(m.cfg.BossScene))
@@ -90,12 +90,12 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "窗口失焦自动伪装 (Focus Out)",
+			Name:  "Auto Standby on Focus Lost",
 			Value: onOff(m.cfg.AutoDisguiseBlur),
 			Apply: func(int) { m.cfg.AutoDisguiseBlur = !m.cfg.AutoDisguiseBlur },
 		},
 		{
-			Name:  "闲置自动伪装超时",
+			Name:  "Idle Standby Timeout",
 			Value: idleVal,
 			Apply: func(d int) {
 				steps := []int{0, 15, 30, 60, 120, 300}
@@ -103,20 +103,20 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "书名与章节脱敏代号",
+			Name:  "Mask Item Labels",
 			Value: onOff(m.cfg.MaskBookTitles),
 			Apply: func(int) { m.cfg.MaskBookTitles = !m.cfg.MaskBookTitles },
 		},
 		{
-			Name:  "每次微滚行数 (j/k/滚轮)",
-			Value: fmt.Sprintf("%d 行", m.cfg.ScrollStep),
+			Name:  "Scroll Step (j/k/Wheel)",
+			Value: fmt.Sprintf("%d rows", m.cfg.ScrollStep),
 			Apply: func(d int) {
 				steps := []int{1, 2, 3, 5, 8}
 				m.cfg.ScrollStep = stepCycle(steps, m.cfg.ScrollStep, d)
 			},
 		},
 		{
-			Name:  "正文显示宽度",
+			Name:  "Content Width",
 			Value: widthVal,
 			Apply: func(d int) {
 				steps := []int{0, 40, 52, 64, 80, 96}
@@ -127,7 +127,7 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "底部微窗高度 (Compact)",
+			Name:  "Compact Height (CLI Mode)",
 			Value: compactVal,
 			Apply: func(d int) {
 				steps := []int{0, 4, 6, 8, 12, 16}
@@ -136,7 +136,7 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "自动微滚速度 (按 a 启停)",
+			Name:  "Auto-Scroll Interval (a)",
 			Value: autoScrollVal,
 			Apply: func(d int) {
 				steps := []int{0, 2, 3, 4, 6, 10}
@@ -144,12 +144,12 @@ func (m *AppModel) settingsRows() []settingRow {
 			},
 		},
 		{
-			Name:  "应用服务端替换净化规则",
+			Name:  "Apply Remote Text Filters",
 			Value: onOff(m.cfg.ApplyReplaceRules),
 			Apply: func(int) { m.cfg.ApplyReplaceRules = !m.cfg.ApplyReplaceRules },
 		},
 		{
-			Name:  "经典 CMD 16色兼容模式",
+			Name:  "Legacy CMD 16-Color Mode",
 			Value: onOff(m.cfg.LowColorMode),
 			Apply: func(int) { m.cfg.LowColorMode = !m.cfg.LowColorMode },
 		},
@@ -158,9 +158,9 @@ func (m *AppModel) settingsRows() []settingRow {
 
 func onOff(v bool) string {
 	if v {
-		return "开启"
+		return "ON"
 	}
-	return "关闭"
+	return "OFF"
 }
 
 func stepCycle(steps []int, cur, delta int) int {
@@ -186,14 +186,11 @@ func (m *AppModel) updateSettings(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.settingsCursor = (m.settingsCursor - 1 + len(rows)) % len(rows)
 	case "enter", " ", "right", "l":
 		rows[m.settingsCursor].Apply(1)
-		_ = m.cfg.Save(m.dataDir)
-		m.setStatus("saved", false)
+		m.setStatus("applied (RAM)", false)
 	case "left", "h":
 		rows[m.settingsCursor].Apply(-1)
-		_ = m.cfg.Save(m.dataDir)
-		m.setStatus("saved", false)
+		m.setStatus("applied (RAM)", false)
 	case "q", "esc":
-		_ = m.cfg.Save(m.dataDir)
 		m.view = m.prevView
 	}
 	return m, nil
@@ -211,7 +208,7 @@ func (m *AppModel) viewSettings() string {
 
 	rows := m.settingsRows()
 	var out []string
-	out = append(out, dim.Render(reader.TruncateWidth("SYSTEM CONFIG // WinDiag Preferences (auto-saved)", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("SYSTEM CONFIG // WinDiag Preferences (RAM-only, zero disk writes)", m.width)))
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
 
 	for i, r := range rows {
@@ -229,15 +226,13 @@ func (m *AppModel) viewSettings() string {
 	}
 
 	out = append(out, "")
-	out = append(out, dim.Render(reader.TruncateWidth(fmt.Sprintf("  Boss Key: %s  |  Restore: %s or double %s  |  Panic Exit: Ctrl+X",
+	out = append(out, dim.Render(reader.TruncateWidth(fmt.Sprintf("  Standby Key: %s  |  Resume: %s or double %s  |  Exit: Ctrl+X",
 		m.cfg.BossKey, m.cfg.RestoreKey, m.cfg.BossKey), m.width)))
-	out = append(out, dim.Render(reader.TruncateWidth(fmt.Sprintf("  Server: %s%s  |  DataDir: %s",
-		m.cfg.ServerURL, m.cfg.APIPrefix, m.dataDir), m.width)))
 
 	for len(out) < m.height-2 {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter/←/→]Change  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter/←/→]Change  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }

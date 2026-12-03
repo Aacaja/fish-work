@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Aacaja/fish-work/internal/api"
+	"windiag/internal/api"
 )
 
 // CompiledRule holds a pre-compiled Reader3 ReplaceRule for fast repeated purification.

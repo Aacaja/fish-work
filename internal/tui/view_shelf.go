@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/api"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -80,10 +80,9 @@ func (m *AppModel) updateShelf(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.shelfFilter.Focus()
 	case "m":
 		m.cfg.MaskBookTitles = !m.cfg.MaskBookTitles
-		_ = m.cfg.Save(m.dataDir)
 	case "r":
 		m.shelfLoading = true
-		m.setStatus("syncing shelf...", false)
+		m.setStatus("syncing list...", false)
 		return m, m.cmdLoadShelf(true)
 	case "/", "ctrl+f":
 		m.prevView = viewShelf
@@ -106,7 +105,7 @@ func (m *AppModel) updateShelf(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.loginErr = ""
 		return m, nil
 	case "d":
-		if len(books) > 0 && m.shelfCursor < len(books) && !m.demoMode {
+		if len(books) > 0 && m.shelfCursor < len(books) {
 			target := books[m.shelfCursor]
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -116,14 +115,14 @@ func (m *AppModel) updateShelf(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case "C":
-		if len(books) > 0 && m.shelfCursor < len(books) && !m.demoMode {
+		if len(books) > 0 && m.shelfCursor < len(books) {
 			target := books[m.shelfCursor]
-			m.setStatus("requesting server cache...", false)
+			m.setStatus("requesting remote cache...", false)
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
 				err := m.client.CacheBookOnServer(ctx, []string{target.BookURL})
-				return bookActionMsg{message: "server cache queued", err: err}
+				return bookActionMsg{message: "remote cache queued", err: err}
 			}
 		}
 	case "?":
@@ -172,8 +171,6 @@ func (m *AppModel) activeGroupName() string {
 
 func (m *AppModel) openBook(book api.Book) tea.Cmd {
 	m.currentBook = book
-	m.cfg.LastBookURL = book.BookURL
-	_ = m.cfg.Save(m.dataDir)
 
 	idx, pos, src := m.progress.ResolvePosition(book)
 	m.chapterIndex = idx
@@ -286,7 +283,7 @@ func (m *AppModel) viewShelf() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	footer := fmt.Sprintf("[Enter]Open  [/]Search  [Tab]Group  [m]Mask:%v  [r]Sync  [b]Marks  [,]Cfg  [`]Boss  [?]Help",
+	footer := fmt.Sprintf("[Enter]Open  [/]Query  [Tab]Group  [m]Mask:%v  [r]Sync  [b]Marks  [,]Cfg  [`]Standby  [?]Help",
 		m.cfg.MaskBookTitles)
 	if m.statusMsg != "" {
 		footer = m.statusMsg + " | " + footer

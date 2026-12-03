@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/reader"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -29,19 +29,19 @@ var AllThemes = []ThemeID{
 	ThemeManPage,
 }
 
-// ThemeLabel returns a user-friendly Chinese label for settings/help.
+// ThemeLabel returns a neutral technical label for settings.
 func ThemeLabel(id ThemeID) string {
 	switch id {
 	case ThemeOfficeCMD:
-		return "office-cmd (普通办公命令行 - 默认)"
+		return "office-cmd (Windows CLI - default)"
 	case ThemeLogTail:
-		return "log-tail (微服务运行日志)"
+		return "log-tail (Service Log Stream)"
 	case ThemeCodeComment:
-		return "code-comment (源码注释 / Vim)"
+		return "code-comment (Source Comment View)"
 	case ThemeBuildOutput:
-		return "build-output (工程编译构建)"
+		return "build-output (Build Diagnostic Stream)"
 	case ThemeManPage:
-		return "man-page (极简终端文档)"
+		return "man-page (Minimal Pager)"
 	default:
 		return string(id)
 	}

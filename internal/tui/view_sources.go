@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/api"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
@@ -35,16 +35,6 @@ func (m *AppModel) startSourceSearch() tea.Cmd {
 	m.sourceLastIdx = -1
 	m.sourceIsEnd = false
 	m.sourceBusy = true
-
-	if m.demoMode {
-		m.sourceBusy = false
-		m.sourceResults = []api.Book{
-			{BookURL: m.currentBook.BookURL, Origin: "demo-src-1", OriginName: "演示源A（当前）", LatestChapterTitle: "第三章 墨大夫"},
-			{BookURL: m.currentBook.BookURL, Origin: "demo-src-2", OriginName: "演示源B（备用）", LatestChapterTitle: "第三章 墨大夫"},
-		}
-		m.sourceIsEnd = true
-		return nil
-	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	m.sourceCancel = cancel
@@ -114,13 +104,8 @@ func (m *AppModel) updateSources(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.sourceCancel = nil
 			}
 			m.sourceBusy = false
-			if m.demoMode {
-				m.view = viewReader
-				m.setStatus("switched (demo)", false)
-				return m, nil
-			}
 			oldURL := m.currentBook.BookURL
-			m.setStatus("switching source...", false)
+			m.setStatus("switching mirror...", false)
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
@@ -194,6 +179,6 @@ func (m *AppModel) viewSources() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter]SwitchSource  [r]Rescan  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter]SwitchMirror  [r]Rescan  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }

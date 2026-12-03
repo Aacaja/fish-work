@@ -1,58 +1,47 @@
 package sync
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/Aacaja/fish-work/internal/api"
+	"windiag/internal/api"
 )
 
-func TestObfuscatedChapterCache(t *testing.T) {
-	dir := t.TempDir()
-	cache := NewChapterCache(dir, 3)
+func TestRAMOnlyChapterCacheLRU(t *testing.T) {
+	cache := NewChapterCache(2)
 
-	secretText := "绝密修仙小说正文内容，绝不能明文落盘。"
-	cache.PutChapter("https://book/1", 0, secretText)
-
-	got, ok := cache.GetChapter("https://book/1", 0)
-	if !ok || got != secretText {
-		t.Fatalf("cache round-trip mismatch: ok=%v got=%q", ok, got)
+	cache.PutChapter("u1", 0, "seg-0")
+	cache.PutChapter("u1", 1, "seg-1")
+	if got, ok := cache.GetChapter("u1", 0); !ok || got != "seg-0" {
+		t.Fatalf("expected seg-0 from RAM cache, got ok=%v %q", ok, got)
 	}
-
-	// Verify on-disk file is obfuscated and doesn't contain plaintext
-	entries, err := os.ReadDir(filepath.Join(dir, "blobs"))
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("expected 1 blob file, got %d err=%v", len(entries), err)
+	// Adding a 3rd entry evicts the least-recently-used entry (u1#1)
+	cache.PutChapter("u1", 2, "seg-2")
+	if _, ok := cache.GetChapter("u1", 2); !ok {
+		t.Fatalf("expected seg-2 present in RAM cache")
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, "blobs", entries[0].Name()))
-	if strings.Contains(string(raw), "修仙") {
-		t.Fatalf("cache blob leaked plaintext on disk!")
+	if len(cache.chapters) != 2 {
+		t.Fatalf("expected LRU capacity 2, got %d", len(cache.chapters))
 	}
 }
 
-func TestProgressResolve(t *testing.T) {
-	dir := t.TempDir()
-	pm := NewProgressManager(dir)
+func TestRAMOnlyProgressResolve(t *testing.T) {
+	pm := NewProgressManager()
 
 	book := api.Book{
-		BookURL:         "https://book/1",
+		BookURL:         "https://example/item/1",
 		DurChapterIndex: 10,
 		DurChapterPos:   0,
 		DurChapterTime:  1000,
 	}
 
-	// Initially cloud wins
 	idx, pos, src := pm.ResolvePosition(book)
 	if idx != 10 || pos != 0 || src != "cloud" {
 		t.Fatalf("expected cloud pos (10,0), got (%d,%d,%s)", idx, pos, src)
 	}
 
-	// Local update is newer -> local wins
-	pm.UpdateLocal(book.BookURL, 12, 345, "第13章")
+	pm.UpdateLocal(book.BookURL, 12, 345, "seg-13")
 	idx, pos, src = pm.ResolvePosition(book)
-	if idx != 12 || pos != 345 || src != "local" {
-		t.Fatalf("expected local pos (12,345), got (%d,%d,%s)", idx, pos, src)
+	if idx != 12 || pos != 345 || src != "session" {
+		t.Fatalf("expected session pos (12,345), got (%d,%d,%s)", idx, pos, src)
 	}
 }

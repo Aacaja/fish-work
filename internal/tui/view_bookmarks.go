@@ -6,26 +6,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/api"
+	"windiag/internal/disguise"
+	"windiag/internal/reader"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
 func (m *AppModel) cmdLoadBookmarks() tea.Cmd {
-	if m.demoMode {
-		return func() tea.Msg {
-			return bookmarksLoadedMsg{items: []api.Bookmark{
-				{
-					BookName:     "凡人修仙传（演示）",
-					ChapterIndex: 0,
-					ChapterName:  "第一章 山边小村",
-					BookText:     "微风拂过青石小路，远处的群山笼罩在薄薄的晨雾之中。",
-				},
-			}}
-		}
-	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -48,7 +36,7 @@ func (m *AppModel) updateBookmarks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.bookmarksLoading = true
 		return m, m.cmdLoadBookmarks()
 	case "d":
-		if len(m.bookmarks) > 0 && m.bookmarkCursor < len(m.bookmarks) && !m.demoMode {
+		if len(m.bookmarks) > 0 && m.bookmarkCursor < len(m.bookmarks) {
 			target := m.bookmarks[m.bookmarkCursor]
 			return m, func() tea.Msg {
 				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -64,12 +52,10 @@ func (m *AppModel) updateBookmarks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		if len(m.bookmarks) > 0 && m.bookmarkCursor < len(m.bookmarks) {
 			bm := m.bookmarks[m.bookmarkCursor]
-			// If same book is open, jump directly
 			if m.currentBook.Name == bm.BookName && m.currentBook.BookURL != "" {
 				m.view = viewReader
 				return m, m.gotoChapter(int(bm.ChapterIndex), int(bm.ChapterPos))
 			}
-			// Otherwise find matching book on shelf
 			for _, b := range m.books {
 				if b.Name == bm.BookName {
 					m.currentBook = b
@@ -80,7 +66,7 @@ func (m *AppModel) updateBookmarks(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return m, m.cmdLoadCatalog(b, false)
 				}
 			}
-			m.setStatus("book not on shelf", true)
+			m.setStatus("item not in list", true)
 		}
 	case "q", "esc":
 		m.view = m.prevView
@@ -104,9 +90,9 @@ func (m *AppModel) viewBookmarks() string {
 
 	bodyH := max(m.height-4, 3)
 	if m.bookmarksLoading {
-		out = append(out, dim.Render("  [INFO] Loading cloud bookmarks..."))
+		out = append(out, dim.Render("  [INFO] Loading remote checkpoints..."))
 	} else if len(m.bookmarks) == 0 {
-		out = append(out, dim.Render("  [INFO] No bookmarks yet. Press B while reading to save one."))
+		out = append(out, dim.Render("  [INFO] No checkpoints yet. Press B to save current position."))
 	} else {
 		start := 0
 		if m.bookmarkCursor >= bodyH {
@@ -135,11 +121,11 @@ func (m *AppModel) viewBookmarks() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Jump  [d]Delete  [r]Refresh  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Jump  [d]Delete  [r]Refresh  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }
 
-// --- In-Book Content Search ---
+// --- In-Item Content Search ---
 
 func (m *AppModel) cmdSearchBookContent(appendMore bool) tea.Cmd {
 	kw := strings.TrimSpace(m.bookSearchInput.Value())
@@ -150,21 +136,6 @@ func (m *AppModel) cmdSearchBookContent(appendMore bool) tea.Cmd {
 	lastIdx := -1
 	if appendMore {
 		lastIdx = m.bookSearchLast
-	}
-
-	if m.demoMode {
-		m.bookSearchBusy = false
-		return func() tea.Msg {
-			return contentSearchMsg{
-				res: &api.ContentSearchResult{
-					LastIndex: 1,
-					List: []api.ContentSearchHit{
-						{ChapterIndex: 0, ChapterTitle: "第一章 山边小村", Text: "演示命中：" + kw, Pos: 0},
-					},
-				},
-				append: appendMore,
-			}
-		}
 	}
 
 	bookURL := m.currentBook.BookURL
@@ -278,6 +249,6 @@ func (m *AppModel) viewBookSearch() string {
 		out = append(out, "")
 	}
 	out = append(out, disguise.RenderDivider(m.width, m.cfg.LowColorMode))
-	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Jump  [/]NewSearch  [L]LoadMore  [Esc]Back  [`]Boss", m.width)))
+	out = append(out, dim.Render(reader.TruncateWidth("[Enter]Jump  [/]NewSearch  [L]LoadMore  [Esc]Back  [`]Standby", m.width)))
 	return strings.Join(out, "\n")
 }

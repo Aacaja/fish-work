@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/reader"
 )
 
 func TestAllThemesAndBossScenesRender(t *testing.T) {

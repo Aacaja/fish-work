@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Aacaja/fish-work/internal/reader"
+	"windiag/internal/reader"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"

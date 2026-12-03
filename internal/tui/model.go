@@ -7,24 +7,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Aacaja/fish-work/internal/api"
-	"github.com/Aacaja/fish-work/internal/config"
-	"github.com/Aacaja/fish-work/internal/disguise"
-	"github.com/Aacaja/fish-work/internal/markdown"
-	"github.com/Aacaja/fish-work/internal/reader"
-	syncmgr "github.com/Aacaja/fish-work/internal/sync"
+	"windiag/internal/api"
+	"windiag/internal/config"
+	"windiag/internal/disguise"
+	"windiag/internal/markdown"
+	"windiag/internal/reader"
+	syncmgr "windiag/internal/sync"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// AppModel is the root Bubble Tea model orchestrating all views, disguise, and Reader3 sync.
+// AppModel is the root Bubble Tea model orchestrating all views and remote sync.
 type AppModel struct {
 	cfg      *config.Config
-	dataDir  string
 	client   *api.Client
 	cache    *syncmgr.ChapterCache
 	progress *syncmgr.ProgressManager
-	demoMode bool
 
 	width  int
 	height int
@@ -128,18 +126,15 @@ type AppModel struct {
 	docPathTyping   bool
 }
 
-// NewAppModel constructs the TUI application model.
-func NewAppModel(cfg *config.Config, dataDir string, demoMode bool) *AppModel {
+// NewAppModel constructs the TUI application model (strictly RAM-only, zero disk writes).
+func NewAppModel(cfg *config.Config) *AppModel {
 	client := api.NewClient(cfg.ServerURL, cfg.APIPrefix)
-	client.SetCredentials(cfg.Username, cfg.Password(), cfg.AccessToken, cfg.SessionCookie)
 
 	m := &AppModel{
 		cfg:            cfg,
-		dataDir:        dataDir,
 		client:         client,
-		cache:          syncmgr.NewChapterCache(dataDir, cfg.LocalCacheMaxChapters),
-		progress:       syncmgr.NewProgressManager(dataDir),
-		demoMode:       demoMode,
+		cache:          syncmgr.NewChapterCache(cfg.LocalCacheMaxChapters),
+		progress:       syncmgr.NewProgressManager(),
 		width:          100,
 		height:         30,
 		view:           viewLogin,
@@ -162,24 +157,12 @@ func NewAppModel(cfg *config.Config, dataDir string, demoMode bool) *AppModel {
 	} else if cfg.DocMode {
 		m.ensureFallbackDoc()
 	}
-
-	if demoMode {
-		m.view = viewShelf
-		m.books = demoBooks()
-		m.groups = demoGroups()
-		if m.statusMsg == "" {
-			m.statusMsg = "DEMO MODE"
-		}
-	} else if cfg.AccessToken != "" || (cfg.Username != "" && cfg.Password() != "") {
-		m.view = viewShelf
-		m.shelfLoading = true
-	}
 	return m
 }
 
 func (m *AppModel) initInputs() {
 	serverIn := textinput.New()
-	serverIn.Placeholder = "https://reader.acaja.vip"
+	serverIn.Placeholder = "https://host.example.com"
 	serverIn.SetValue(m.cfg.ServerURL)
 	serverIn.CharLimit = 200
 	serverIn.Width = 44
@@ -192,19 +175,19 @@ func (m *AppModel) initInputs() {
 
 	passIn := textinput.New()
 	passIn.Placeholder = "password"
-	passIn.SetValue(m.cfg.Password())
+	passIn.SetValue(m.cfg.Password)
 	passIn.EchoMode = textinput.EchoPassword
 	passIn.EchoCharacter = '*'
 	passIn.CharLimit = 128
 	passIn.Width = 44
 
 	m.loginInputs = []textinput.Model{serverIn, userIn, passIn}
-	if m.cfg.Username != "" && m.cfg.Password() == "" {
-		m.loginFocus = 2
+	if m.cfg.ServerURL == "" {
+		m.loginFocus = 0
 	} else if m.cfg.Username == "" {
 		m.loginFocus = 1
 	} else {
-		m.loginFocus = 1
+		m.loginFocus = 2
 	}
 	m.loginInputs[m.loginFocus].Focus()
 
@@ -213,15 +196,15 @@ func (m *AppModel) initInputs() {
 	m.shelfFilter.Width = 30
 
 	m.catalogFilter = textinput.New()
-	m.catalogFilter.Placeholder = "jump chapter..."
+	m.catalogFilter.Placeholder = "jump segment..."
 	m.catalogFilter.Width = 30
 
 	m.searchInput = textinput.New()
-	m.searchInput.Placeholder = "search keyword..."
+	m.searchInput.Placeholder = "query keyword..."
 	m.searchInput.Width = 36
 
 	m.bookSearchInput = textinput.New()
-	m.bookSearchInput.Placeholder = "search in current book..."
+	m.bookSearchInput.Placeholder = "grep current item..."
 	m.bookSearchInput.Width = 36
 
 	m.docPathInput = textinput.New()
@@ -238,12 +221,8 @@ func (m *AppModel) Init() tea.Cmd {
 		scheduleIdleTick(),
 		scheduleSyncCheckTick(),
 	}
-	if !m.demoMode {
-		if m.view == viewShelf {
-			cmds = append(cmds, m.cmdLoadShelf(false))
-		} else {
-			cmds = append(cmds, m.cmdCheckServer())
-		}
+	if m.cfg.ServerURL != "" {
+		cmds = append(cmds, m.cmdCheckServer())
 	}
 	return tea.Batch(cmds...)
 }
@@ -307,7 +286,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickSyncCheckMsg:
 		var cmds []tea.Cmd
 		cmds = append(cmds, scheduleSyncCheckTick())
-		if m.progressDirty && !m.demoMode && m.currentBook.BookURL != "" {
+		if m.progressDirty && m.currentBook.BookURL != "" {
 			if time.Since(m.lastEditAt) >= time.Duration(m.cfg.SyncIntervalSec)*time.Second {
 				m.progressDirty = false
 				m.syncState = "SYNC"
@@ -346,7 +325,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateBossMode(msg)
 		}
 
-		// Instant 1-key Boss Key from ANY view (works in both EN and CN IME)!
+		// Instant 1-key Standby from ANY view (works in both EN and CN IME)!
 		if m.isBossKey(keyStr) {
 			return m, m.enterBossMode()
 		}
@@ -386,7 +365,6 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.loginErr = "server check: " + msg.err.Error()
 		} else if msg.info != nil && !msg.info.Secure {
-			// Single-user open server, go straight to shelf
 			m.view = viewShelf
 			m.shelfLoading = true
 			return m, m.cmdLoadShelf(false)
@@ -402,10 +380,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loginErr = ""
 		m.cfg.ServerURL = strings.TrimSpace(m.loginInputs[0].Value())
 		m.cfg.Username = strings.TrimSpace(m.loginInputs[1].Value())
-		m.cfg.SetPassword(m.loginInputs[2].Value())
-		m.cfg.AccessToken = m.client.AccessToken()
-		m.cfg.SessionCookie = m.client.SessionCookie()
-		_ = m.cfg.Save(m.dataDir)
+		m.cfg.Password = m.loginInputs[2].Value()
 		m.view = viewShelf
 		m.shelfLoading = true
 		m.setStatus("auth ok", false)
@@ -429,9 +404,6 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if len(msg.rules) > 0 {
 			m.replaceRules = reader.CompileRules(msg.rules)
 		}
-		m.cfg.AccessToken = m.client.AccessToken()
-		m.cfg.SessionCookie = m.client.SessionCookie()
-		_ = m.cfg.Save(m.dataDir)
 		if m.shelfCursor >= len(m.filteredBooks()) {
 			m.shelfCursor = max(0, len(m.filteredBooks())-1)
 		}
@@ -449,7 +421,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.chapterLoading = false
-			m.setStatus("toc err: "+msg.err.Error(), true)
+			m.setStatus("idx err: "+msg.err.Error(), true)
 			return m, nil
 		}
 		m.chapters = msg.chapters
@@ -474,7 +446,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.loginErr = "session expired"
 				return m, nil
 			}
-			m.rawChapterText = fmt.Sprintf("加载章节失败：%s\n\n按 R 重试刷新，或按 s 换源。", msg.err.Error())
+			m.rawChapterText = fmt.Sprintf("[WARN] Failed to load segment: %s\n\nPress R to retry, or s to switch mirror.", msg.err.Error())
 			m.relayoutWithTargetRune(0)
 			m.setStatus("load err", true)
 			return m, nil
@@ -866,7 +838,7 @@ func (m *AppModel) enterBossMode() tea.Cmd {
 	m.docBossShowFake = false
 	m.showHelp = false
 	m.boss.Scene = disguise.BossSceneID(m.cfg.BossScene)
-	if m.progressDirty && !m.demoMode && m.currentBook.BookURL != "" {
+	if m.progressDirty && m.currentBook.BookURL != "" {
 		m.progressDirty = false
 		return m.cmdSyncProgress()
 	}
@@ -1001,7 +973,7 @@ func (m *AppModel) recordLocalProgress(markDirty bool) {
 }
 
 func (m *AppModel) flushProgressSyncBestEffort() {
-	if m.demoMode || m.currentBook.BookURL == "" {
+	if m.currentBook.BookURL == "" {
 		return
 	}
 	m.recordLocalProgress(false)
@@ -1032,11 +1004,6 @@ func (m *AppModel) cmdLogin(serverURL, username, password string) tea.Cmd {
 }
 
 func (m *AppModel) cmdLoadShelf(refresh bool) tea.Cmd {
-	if m.demoMode {
-		return func() tea.Msg {
-			return shelfLoadedMsg{books: demoBooks(), groups: demoGroups()}
-		}
-	}
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -1051,15 +1018,9 @@ func (m *AppModel) cmdLoadShelf(refresh bool) tea.Cmd {
 }
 
 func (m *AppModel) cmdLoadCatalog(book api.Book, refresh bool) tea.Cmd {
-	if m.demoMode {
-		return func() tea.Msg {
-			return catalogLoadedMsg{bookURL: book.BookURL, chapters: demoChapters(book.BookURL)}
-		}
-	}
 	return func() tea.Msg {
 		if !refresh {
 			if cached, ok := m.cache.GetCatalog(book.BookURL); ok && len(cached) > 0 {
-				// Use cache immediately if network fails or when quick opening; try fresh first with short timeout
 				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 				defer cancel()
 				fresh, err := m.client.GetChapterList(ctx, book.BookURL, book.Origin, false)
@@ -1085,15 +1046,6 @@ func (m *AppModel) cmdLoadCatalog(book api.Book, refresh bool) tea.Cmd {
 }
 
 func (m *AppModel) cmdLoadChapter(bookURL string, index int, refresh bool) tea.Cmd {
-	if m.demoMode {
-		return func() tea.Msg {
-			return chapterLoadedMsg{
-				bookURL: bookURL,
-				index:   index,
-				text:    demoChapterContent(bookURL, index),
-			}
-		}
-	}
 	return func() tea.Msg {
 		if !refresh {
 			if cached, ok := m.cache.GetChapter(bookURL, index); ok && strings.TrimSpace(cached) != "" {
@@ -1112,9 +1064,6 @@ func (m *AppModel) cmdLoadChapter(bookURL string, index int, refresh bool) tea.C
 }
 
 func (m *AppModel) cmdPreloadChapter(bookURL string, index int) tea.Cmd {
-	if m.demoMode {
-		return nil
-	}
 	return func() tea.Msg {
 		if _, ok := m.cache.GetChapter(bookURL, index); ok {
 			return preloadDoneMsg{bookURL: bookURL, index: index}
@@ -1129,7 +1078,7 @@ func (m *AppModel) cmdPreloadChapter(bookURL string, index int) tea.Cmd {
 }
 
 func (m *AppModel) cmdSyncProgress() tea.Cmd {
-	if m.demoMode || m.currentBook.BookURL == "" {
+	if m.currentBook.BookURL == "" {
 		return nil
 	}
 	bookURL := m.currentBook.BookURL

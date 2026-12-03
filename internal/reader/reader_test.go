@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Aacaja/fish-work/internal/api"
+	"windiag/internal/api"
 	"github.com/mattn/go-runewidth"
 )
 
