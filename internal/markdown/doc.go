@@ -9,40 +9,30 @@ import (
 	"strings"
 
 	"github.com/Aacaja/fish-work/internal/reader"
+	"github.com/charmbracelet/glamour"
+	"github.com/charmbracelet/glamour/styles"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
-// LineKind classifies a rendered Markdown line for subtle terminal styling.
-type LineKind int
-
-const (
-	KindNormal LineKind = iota
-	KindH1
-	KindH2
-	KindH3
-	KindCodeFence
-	KindCodeBody
-	KindQuote
-	KindList
-	KindRule
-	KindTable
-	KindBlank
-)
-
-// DocLine is one wrapped terminal display line from a Markdown file.
-type DocLine struct {
-	Text string
-	Kind LineKind
+// HeadingAnchor records where a Markdown section heading lands in the compiled view.
+type HeadingAnchor struct {
+	Title string
+	Level int
+	Line  int
 }
 
-// Document holds a loaded Markdown file and its wrapped display lines.
+// Document holds a loaded Markdown file along with its compiled ANSI lines and raw fallback.
 type Document struct {
 	Path      string
 	Title     string
 	Raw       string
-	Lines     []DocLine
+	Lines     []string // pre-styled lines (compiled Markdown or raw source)
+	Headings  []HeadingAnchor
 	WrapWidth int
-	InlineAt  int // preferred line index for inline slot embedding
+	LowColor  bool
+	RawMode   bool
+	InlineAt  int // preferred line index for inline novel box embedding
 }
 
 // DiscoverMarkdownFiles returns all .md files under path (or just path itself if it's a file).
@@ -77,7 +67,6 @@ func DiscoverMarkdownFiles(target string) ([]string, error) {
 		return nil, err
 	}
 	sort.Slice(files, func(i, j int) bool {
-		// Prioritize README.md at the top
 		bi := strings.ToLower(filepath.Base(files[i]))
 		bj := strings.ToLower(filepath.Base(files[j]))
 		if bi == "readme.md" && bj != "readme.md" {
@@ -114,9 +103,9 @@ func BuiltinFallbackDoc() *Document {
 
 This document summarizes the runtime topology, configuration conventions, and release verification checklist for the internal service gateway.
 
-- **Runtime**: Go 1.24 / HTTP2 reverse proxy with connection pooling
-- **Config Store**: Layered YAML + environment override (read-only mount in production)
-- **Health Checks**: Liveness probe on ` + "`/healthz`" + `, readiness probe on ` + "`/readyz`" + `
+- [x] **Runtime**: Go 1.24 / HTTP2 reverse proxy with connection pooling
+- [x] **Config Store**: Layered YAML + environment override (read-only mount in production)
+- [ ] **Health Checks**: Liveness probe on ` + "`/healthz`" + `, readiness probe on ` + "`/readyz`" + `
 
 ## 2. Module Responsibilities
 
@@ -139,8 +128,8 @@ curl -fsS https://internal-gw.corp.local/readyz
 
 ## 4. Troubleshooting Notes
 
-- If latency p99 rises above 180ms, inspect upstream keep-alive pool exhaustion first.
-- For intermittent 502 responses during rolling restarts, verify graceful drain timeout (>= 15s).
+- If latency p99 rises above ` + "`180ms`" + `, inspect upstream keep-alive pool exhaustion first.
+- For intermittent ` + "`502`" + ` responses during rolling restarts, verify graceful drain timeout (>= 15s).
 - Escalation runbook is maintained in the shared engineering wiki under **Ops / Gateway**.
 `
 	return &Document{
@@ -150,174 +139,238 @@ curl -fsS https://internal-gw.corp.local/readyz
 	}
 }
 
-// Wrap reflows the Markdown document cleanly to fit width columns with CJK awareness.
-func (d *Document) Wrap(width int) {
+// Render compiles (or raw-wraps) the Markdown document to fit width columns with CJK-safe wrapping.
+func (d *Document) Render(width int, lowColor bool, rawMode bool) {
 	if width < 24 {
 		width = 24
 	}
-	if d.WrapWidth == width && len(d.Lines) > 0 {
+	if d.WrapWidth == width && d.LowColor == lowColor && d.RawMode == rawMode && len(d.Lines) > 0 {
 		return
 	}
 	d.WrapWidth = width
+	d.LowColor = lowColor
+	d.RawMode = rawMode
 
-	normalized := strings.ReplaceAll(d.Raw, "\r\n", "\n")
-	normalized = strings.ReplaceAll(normalized, "\r", "\n")
-	rawLines := strings.Split(normalized, "\n")
+	if rawMode {
+		d.renderRaw(width, lowColor)
+		return
+	}
+	if err := d.renderCompiled(width, lowColor); err != nil {
+		d.renderRaw(width, lowColor)
+	}
+}
 
-	out := make([]DocLine, 0, len(rawLines)*2)
-	inCode := false
-	inlineCandidate := -1
+// Wrap keeps backwards compatibility with callers that only pass width (defaults to compiled view).
+func (d *Document) Wrap(width int) {
+	d.Render(width, d.LowColor, d.RawMode)
+}
 
-	for _, raw := range rawLines {
-		trimmed := strings.TrimSpace(raw)
+func (d *Document) renderCompiled(width int, lowColor bool) error {
+	var opts []glamour.TermRendererOption
+	opts = append(opts, glamour.WithWordWrap(maxInt(width-2, 20)))
 
-		if strings.HasPrefix(trimmed, "```") {
-			inCode = !inCode
-			out = append(out, DocLine{Text: reader.TruncateWidth(trimmed, width), Kind: KindCodeFence})
-			continue
-		}
-		if inCode {
-			// Preserve code indentation, wrap if exceeding width
-			wrapped, _ := reader.LayoutChapter(raw, maxInt(width-4, 16), false)
-			for _, w := range wrapped {
-				out = append(out, DocLine{Text: "  " + w.Text, Kind: KindCodeBody})
+	if lowColor {
+		st := styles.ASCIIStyleConfig
+		st.H1.Prefix = ""
+		st.H2.Prefix = ""
+		st.H3.Prefix = ""
+		margin := uint(1)
+		st.Document.Margin = &margin
+		opts = append(opts, glamour.WithStyles(st))
+	} else {
+		st := styles.DarkStyleConfig
+		// Strip raw Markdown # hashes so headings look genuinely compiled
+		st.H1.Prefix = ""
+		st.H1.Suffix = ""
+		st.H2.Prefix = ""
+		st.H3.Prefix = ""
+		st.H4.Prefix = ""
+		st.H5.Prefix = ""
+		st.H6.Prefix = ""
+		margin := uint(1)
+		st.Document.Margin = &margin
+		opts = append(opts, glamour.WithStyles(st))
+	}
+
+	r, err := glamour.NewTermRenderer(opts...)
+	if err != nil {
+		return err
+	}
+
+	compiled, err := r.Render(d.Raw)
+	if err != nil {
+		return err
+	}
+
+	// Extract raw headings in order so we can locate their compiled line anchors.
+	rawHeadings := extractRawHeadings(d.Raw)
+
+	rawRenderedLines := strings.Split(strings.TrimRight(compiled, "\n"), "\n")
+	out := make([]string, 0, len(rawRenderedLines)+16)
+
+	for _, ln := range rawRenderedLines {
+		plain := strings.TrimSpace(ansi.Strip(ln))
+		if plain == "" {
+			// Avoid stacking multiple consecutive blank lines
+			if len(out) > 0 && out[len(out)-1] != "" {
+				out = append(out, "")
 			}
 			continue
 		}
-
-		if trimmed == "" {
-			out = append(out, DocLine{Text: "", Kind: KindBlank})
-			continue
-		}
-
-		if trimmed == "---" || trimmed == "***" || trimmed == "___" {
-			out = append(out, DocLine{Text: strings.Repeat("─", minInt(width, 72)), Kind: KindRule})
-			continue
-		}
-
-		if strings.HasPrefix(trimmed, "# ") {
-			title := strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
-			out = append(out, DocLine{Text: reader.TruncateWidth(title, width), Kind: KindH1})
-			out = append(out, DocLine{Text: strings.Repeat("═", minInt(width, 60)), Kind: KindRule})
-			continue
-		}
-		if strings.HasPrefix(trimmed, "## ") {
-			title := strings.TrimSpace(strings.TrimPrefix(trimmed, "## "))
-			out = append(out, DocLine{Text: reader.TruncateWidth("## "+title, width), Kind: KindH2})
-			if inlineCandidate < 0 && len(out) > 4 {
-				inlineCandidate = len(out)
+		// Guarantee CJK Chinese paragraphs without spaces never overflow width
+		if ansi.StringWidth(ln) > width {
+			wrapped := ansi.Hardwrap(ln, width, true)
+			for _, sub := range strings.Split(wrapped, "\n") {
+				out = append(out, ansi.Truncate(sub, width, ""))
 			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "### ") || strings.HasPrefix(trimmed, "#### ") {
-			out = append(out, DocLine{Text: reader.TruncateWidth(trimmed, width), Kind: KindH3})
-			continue
-		}
-
-		if strings.HasPrefix(trimmed, ">") {
-			qbody := strings.TrimSpace(strings.TrimPrefix(trimmed, ">"))
-			wrapped, _ := reader.LayoutChapter(cleanInlineMD(qbody), maxInt(width-4, 16), false)
-			for _, w := range wrapped {
-				out = append(out, DocLine{Text: "│ " + w.Text, Kind: KindQuote})
-			}
-			continue
-		}
-
-		if strings.HasPrefix(trimmed, "|") && strings.HasSuffix(trimmed, "|") {
-			out = append(out, DocLine{Text: reader.TruncateWidth(trimmed, width), Kind: KindTable})
-			continue
-		}
-
-		if strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") || isOrderedList(trimmed) {
-			cleaned := cleanInlineMD(trimmed)
-			wrapped, _ := reader.LayoutChapter(cleaned, maxInt(width-2, 16), false)
-			for i, w := range wrapped {
-				if i == 0 {
-					out = append(out, DocLine{Text: " " + w.Text, Kind: KindList})
-				} else {
-					out = append(out, DocLine{Text: "   " + w.Text, Kind: KindList})
-				}
-			}
-			continue
-		}
-
-		cleaned := cleanInlineMD(trimmed)
-		wrapped, _ := reader.LayoutChapter(cleaned, width, false)
-		for _, w := range wrapped {
-			out = append(out, DocLine{Text: w.Text, Kind: KindNormal})
+		} else {
+			out = append(out, ln)
 		}
 	}
 
 	if len(out) == 0 {
-		out = append(out, DocLine{Text: "(empty document)", Kind: KindNormal})
+		out = append(out, "(empty document)")
 	}
-	if inlineCandidate < 0 {
-		inlineCandidate = minInt(len(out), maxInt(len(out)/3, 3))
+
+	// Map heading anchors to compiled line indices
+	anchors := make([]HeadingAnchor, 0, len(rawHeadings))
+	searchFrom := 0
+	for _, rh := range rawHeadings {
+		for i := searchFrom; i < len(out); i++ {
+			plain := strings.TrimSpace(ansi.Strip(out[i]))
+			if plain != "" && strings.Contains(plain, rh.Title) {
+				anchors = append(anchors, HeadingAnchor{
+					Title: rh.Title,
+					Level: rh.Level,
+					Line:  i,
+				})
+				searchFrom = i + 1
+				break
+			}
+		}
+	}
+
+	d.Lines = out
+	d.Headings = anchors
+	d.InlineAt = chooseInlineSlot(anchors, len(out))
+	return nil
+}
+
+func (d *Document) renderRaw(width int, lowColor bool) {
+	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("248"))
+	if lowColor {
+		dim = lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
+	}
+	normalized := strings.ReplaceAll(strings.ReplaceAll(d.Raw, "\r\n", "\n"), "\r", "\n")
+	srcLines := strings.Split(normalized, "\n")
+	out := make([]string, 0, len(srcLines))
+	var anchors []HeadingAnchor
+
+	for _, ln := range srcLines {
+		trimmed := strings.TrimSpace(ln)
+		if lvl, title, ok := parseHeadingLine(trimmed); ok {
+			anchors = append(anchors, HeadingAnchor{Title: title, Level: lvl, Line: len(out)})
+		}
+		if trimmed == "" {
+			out = append(out, "")
+			continue
+		}
+		wrapped, _ := reader.LayoutChapter(ln, width, false)
+		for _, w := range wrapped {
+			out = append(out, dim.Render(w.Text))
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "(empty document)")
 	}
 	d.Lines = out
-	d.InlineAt = inlineCandidate
+	d.Headings = anchors
+	d.InlineAt = chooseInlineSlot(anchors, len(out))
 }
 
-// RenderStyledLine applies low-key, VS Code / terminal-friendly styling to one DocLine.
-func RenderStyledLine(ln DocLine, width int, lowColor bool) string {
-	text := reader.TruncateWidth(ln.Text, width)
-	if lowColor {
-		switch ln.Kind {
-		case KindH1, KindH2:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("15")).Bold(true).Render(text)
-		case KindH3:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("7")).Bold(true).Render(text)
-		case KindCodeFence, KindRule, KindQuote:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render(text)
-		case KindCodeBody:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Render(text)
-		default:
-			return lipgloss.NewStyle().Foreground(lipgloss.Color("7")).Render(text)
+// RenderLine safely returns a single pre-styled line clamped to width without breaking ANSI codes.
+func RenderLine(line string, width int) string {
+	if line == "" {
+		return ""
+	}
+	if ansi.StringWidth(line) <= width {
+		return line
+	}
+	return ansi.Truncate(line, width, "")
+}
+
+// NextHeadingLine returns the next heading line index strictly after curLine (or wraps around).
+func (d *Document) NextHeadingLine(curLine int) (int, string, bool) {
+	if len(d.Headings) == 0 {
+		return curLine, "", false
+	}
+	for _, h := range d.Headings {
+		if h.Line > curLine {
+			return h.Line, h.Title, true
 		}
 	}
-
-	switch ln.Kind {
-	case KindH1:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("110")).Bold(true).Render(text)
-	case KindH2:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("109")).Bold(true).Render(text)
-	case KindH3:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("146")).Bold(true).Render(text)
-	case KindCodeFence:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(text)
-	case KindCodeBody:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("150")).Render(text)
-	case KindQuote:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("244")).Render(text)
-	case KindRule:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("238")).Render(text)
-	case KindTable:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("248")).Render(text)
-	case KindList:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("251")).Render(text)
-	default:
-		return lipgloss.NewStyle().Foreground(lipgloss.Color("250")).Render(text)
-	}
+	return d.Headings[0].Line, d.Headings[0].Title, true
 }
 
-func cleanInlineMD(s string) string {
-	// Lightly clean markdown emphasis markers while keeping text crisp and readable.
-	s = strings.ReplaceAll(s, "**", "")
-	s = strings.ReplaceAll(s, "__", "")
-	return s
-}
-
-func isOrderedList(s string) bool {
-	dot := strings.Index(s, ". ")
-	if dot <= 0 || dot > 4 {
-		return false
+// PrevHeadingLine returns the previous heading line index strictly before curLine (or wraps around).
+func (d *Document) PrevHeadingLine(curLine int) (int, string, bool) {
+	if len(d.Headings) == 0 {
+		return curLine, "", false
 	}
-	for i := 0; i < dot; i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
+	for i := len(d.Headings) - 1; i >= 0; i-- {
+		if d.Headings[i].Line < curLine {
+			return d.Headings[i].Line, d.Headings[i].Title, true
 		}
 	}
-	return true
+	last := d.Headings[len(d.Headings)-1]
+	return last.Line, last.Title, true
+}
+
+func extractRawHeadings(raw string) []HeadingAnchor {
+	normalized := strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
+	lines := strings.Split(normalized, "\n")
+	inFence := false
+	var out []HeadingAnchor
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if strings.HasPrefix(t, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if lvl, title, ok := parseHeadingLine(t); ok {
+			out = append(out, HeadingAnchor{Title: title, Level: lvl})
+		}
+	}
+	return out
+}
+
+func parseHeadingLine(trimmed string) (int, string, bool) {
+	lvl := 0
+	for lvl < len(trimmed) && trimmed[lvl] == '#' {
+		lvl++
+	}
+	if lvl >= 1 && lvl <= 6 && len(trimmed) > lvl && trimmed[lvl] == ' ' {
+		title := strings.TrimSpace(trimmed[lvl+1:])
+		title = strings.TrimRight(title, "# ")
+		title = strings.ReplaceAll(title, "**", "")
+		title = strings.ReplaceAll(title, "`", "")
+		if title != "" {
+			return lvl, title, true
+		}
+	}
+	return 0, "", false
+}
+
+func chooseInlineSlot(anchors []HeadingAnchor, totalLines int) int {
+	for _, h := range anchors {
+		if h.Level == 2 && h.Line >= 3 {
+			return minInt(h.Line+1, totalLines)
+		}
+	}
+	return minInt(totalLines, maxInt(totalLines/3, 3))
 }
 
 func maxInt(a, b int) int {
@@ -343,5 +396,9 @@ func (d *Document) SummaryHeader(scrollLine, totalLines int) string {
 			pct = 100
 		}
 	}
-	return fmt.Sprintf("DOC // %s  [line %d/%d (%d%%)]", d.Title, scrollLine+1, maxInt(totalLines, 1), pct)
+	modeTag := "RENDERED"
+	if d.RawMode {
+		modeTag = "SOURCE"
+	}
+	return fmt.Sprintf("DOC [%s] // %s  [line %d/%d (%d%%)]", modeTag, d.Title, scrollLine+1, maxInt(totalLines, 1), pct)
 }

@@ -80,7 +80,7 @@ func (m *AppModel) openDocIndex(idx int) error {
 	m.docFileIdx = idx
 	m.doc = doc
 	m.docScroll = 0
-	m.doc.Wrap(max(m.width-2, 24))
+	m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 	disguise.SetWindowTitle(fmt.Sprintf("%s - Markdown Viewer", doc.Title))
 	return nil
 }
@@ -90,12 +90,12 @@ func (m *AppModel) ensureFallbackDoc() {
 		return
 	}
 	m.doc = markdown.BuiltinFallbackDoc()
-	m.doc.Wrap(max(m.width-2, 24))
+	m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 }
 
 func (m *AppModel) scrollDoc(delta int) {
 	m.ensureFallbackDoc()
-	m.doc.Wrap(max(m.width-2, 24))
+	m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 	maxOff := max(0, len(m.doc.Lines)-max(m.height-4, 3))
 	m.docScroll += delta
 	if m.docScroll < 0 {
@@ -225,7 +225,7 @@ func (m *AppModel) renderEmbeddedNovelBox() []string {
 // renderPureDocBoss renders ONLY the real Markdown document with the novel box completely vanished.
 func (m *AppModel) renderPureDocBoss() string {
 	m.ensureFallbackDoc()
-	m.doc.Wrap(max(m.width-2, 24))
+	m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("242"))
 	if m.cfg.LowColorMode {
@@ -240,13 +240,13 @@ func (m *AppModel) renderPureDocBoss() string {
 	for r := 0; r < bodyH; r++ {
 		idx := m.docScroll + r
 		if idx >= 0 && idx < len(m.doc.Lines) {
-			out = append(out, markdown.RenderStyledLine(m.doc.Lines[idx], m.width, m.cfg.LowColorMode))
+			out = append(out, markdown.RenderLine(m.doc.Lines[idx], m.width))
 		} else {
 			out = append(out, "")
 		}
 	}
 
-	footer := fmt.Sprintf("READ-ONLY | %s | Lines %d-%d of %d",
+	footer := fmt.Sprintf("READ-ONLY | %s | Lines %d-%d of %d | [V]Render/Src [{/}]Heading",
 		m.doc.Path, m.docScroll+1, min(m.docScroll+bodyH, len(m.doc.Lines)), len(m.doc.Lines))
 	out = append(out, dim.Render(reader.TruncateWidth(footer, m.width)))
 	return strings.Join(out, "\n")
@@ -255,7 +255,7 @@ func (m *AppModel) renderPureDocBoss() string {
 // viewReaderDocMode renders the real Markdown document with the controllable embedded novel box.
 func (m *AppModel) viewReaderDocMode() string {
 	m.ensureFallbackDoc()
-	m.doc.Wrap(max(m.width-2, 24))
+	m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("242"))
 	if m.cfg.LowColorMode {
@@ -289,12 +289,12 @@ func (m *AppModel) viewReaderDocMode() string {
 				continue
 			}
 			if vIdx < insertAt {
-				out = append(out, markdown.RenderStyledLine(m.doc.Lines[vIdx], m.width, m.cfg.LowColorMode))
+				out = append(out, markdown.RenderLine(m.doc.Lines[vIdx], m.width))
 			} else if vIdx < insertAt+boxH {
 				out = append(out, boxLines[vIdx-insertAt])
 			} else {
 				docIdx := vIdx - boxH
-				out = append(out, markdown.RenderStyledLine(m.doc.Lines[docIdx], m.width, m.cfg.LowColorMode))
+				out = append(out, markdown.RenderLine(m.doc.Lines[docIdx], m.width))
 			}
 		}
 
@@ -307,7 +307,7 @@ func (m *AppModel) viewReaderDocMode() string {
 		for r := 0; r < topRows; r++ {
 			idx := m.docScroll + r
 			if idx >= 0 && idx < len(m.doc.Lines) {
-				out = append(out, markdown.RenderStyledLine(m.doc.Lines[idx], m.width, m.cfg.LowColorMode))
+				out = append(out, markdown.RenderLine(m.doc.Lines[idx], m.width))
 			} else {
 				out = append(out, "")
 			}
@@ -318,7 +318,7 @@ func (m *AppModel) viewReaderDocMode() string {
 		for r := 0; r < botRows; r++ {
 			idx := m.docScroll + topRows + r
 			if idx >= 0 && idx < len(m.doc.Lines) {
-				out = append(out, markdown.RenderStyledLine(m.doc.Lines[idx], m.width, m.cfg.LowColorMode))
+				out = append(out, markdown.RenderLine(m.doc.Lines[idx], m.width))
 			} else {
 				out = append(out, "")
 			}
@@ -329,7 +329,7 @@ func (m *AppModel) viewReaderDocMode() string {
 		for r := 0; r < docRows; r++ {
 			idx := m.docScroll + r
 			if idx >= 0 && idx < len(m.doc.Lines) {
-				out = append(out, markdown.RenderStyledLine(m.doc.Lines[idx], m.width, m.cfg.LowColorMode))
+				out = append(out, markdown.RenderLine(m.doc.Lines[idx], m.width))
 			} else {
 				out = append(out, "")
 			}
@@ -342,7 +342,7 @@ func (m *AppModel) viewReaderDocMode() string {
 	if m.docFocusMD {
 		focusName = "DOC"
 	}
-	footer := fmt.Sprintf("MD: %s | Focus:%s [Tab] | Wheel/PgUpDn:ScrollMD | j/k/Space:Box | t:Style P:Pos O:File ` :Hide",
+	footer := fmt.Sprintf("MD:%s | Focus:%s[Tab] | V:Render/Src | {/}:Heading | t:BoxStyle P:Pos O:File ` :Hide",
 		m.doc.Title, focusName)
 	if m.statusMsg != "" {
 		footer = m.statusMsg + " | " + footer

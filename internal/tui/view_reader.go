@@ -251,6 +251,33 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			_ = m.cfg.Save(m.dataDir)
 			m.setStatus("pos:"+m.cfg.DocBoxPos, false)
 		}
+	case "V":
+		if m.cfg.DocMode {
+			m.docRawMode = !m.docRawMode
+			m.ensureFallbackDoc()
+			m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
+			if m.docRawMode {
+				m.setStatus("md:SOURCE", false)
+			} else {
+				m.setStatus("md:RENDERED", false)
+			}
+		}
+	case "}":
+		if m.cfg.DocMode {
+			m.ensureFallbackDoc()
+			if line, title, ok := m.doc.NextHeadingLine(m.docScroll); ok {
+				m.docScroll = line
+				m.setStatus("§ "+reader.TruncateWidth(title, 20), false)
+			}
+		}
+	case "{":
+		if m.cfg.DocMode {
+			m.ensureFallbackDoc()
+			if line, title, ok := m.doc.PrevHeadingLine(m.docScroll); ok {
+				m.docScroll = line
+				m.setStatus("§ "+reader.TruncateWidth(title, 20), false)
+			}
+		}
 	case "t":
 		if m.cfg.DocMode {
 			m.cfg.DocBoxStyle = nextStringCycle(allDocBoxStyles, m.cfg.DocBoxStyle)
@@ -499,7 +526,8 @@ func (m *AppModel) renderHelpOverlay() string {
 		norm.Render("    窗口失焦 / 闲置  自动触发老板伪装（可在设置中开关或调秒数）"),
 		"",
 		hi.Render("  [MD 文档内嵌小说框模式 (--doc README.md 或阅读页按 M 开启)]"),
-		norm.Render("    鼠标滚轮 / PgUp / PgDn / Ctrl+U / Ctrl+D  全局上下翻页真实 MD 项目文档"),
+		norm.Render("    鼠标滚轮 / PgUp / PgDn / Ctrl+U / Ctrl+D  全局上下翻页编译后的 MD 项目文档"),
+		norm.Render("    { / } 与 V                                上/下章节标题跳转  |  切换编译视图 <-> 源码视图"),
 		norm.Render("    j / k / ↑ / ↓ / Alt+↑↓ / Space            独立微滚/翻页内嵌小说文本框"),
 		norm.Render("    Tab                                       切换方向键焦点（小说框 <-> MD 文档）"),
 		norm.Render("    t / P / - / + / O / M                     换框样式(quote/code/box) / 换位置 / 调行数 / 选 MD 文件 / 开关模式"),

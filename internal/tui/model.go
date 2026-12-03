@@ -121,6 +121,7 @@ type AppModel struct {
 	doc             *markdown.Document
 	docScroll       int
 	docFocusMD      bool
+	docRawMode      bool
 	docBossShowFake bool
 	docPickerCursor int
 	docPathInput    textinput.Model
@@ -272,7 +273,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		if m.doc != nil {
-			m.doc.Wrap(max(m.width-2, 24))
+			m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
 		}
 		if m.view == viewReader && m.rawChapterText != "" {
 			m.relayoutKeepingPos()
@@ -731,6 +732,20 @@ func (m *AppModel) updateBossMode(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.docScroll = 0
 		case "G":
 			m.scrollDoc(100000)
+		case "V":
+			m.docRawMode = !m.docRawMode
+			m.ensureFallbackDoc()
+			m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
+		case "}":
+			m.ensureFallbackDoc()
+			if line, _, ok := m.doc.NextHeadingLine(m.docScroll); ok {
+				m.docScroll = line
+			}
+		case "{":
+			m.ensureFallbackDoc()
+			if line, _, ok := m.doc.PrevHeadingLine(m.docScroll); ok {
+				m.docScroll = line
+			}
 		case "tab":
 			// Switch from pure MD doc to fake Windows CLI boss screen if desired
 			m.docBossShowFake = true

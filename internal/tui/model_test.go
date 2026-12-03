@@ -92,10 +92,19 @@ func TestDocEmbedDualScrollAndPureMDBoss(t *testing.T) {
 			m.cfg.DocBoxStyle = st
 			m.cfg.DocBoxPos = pos
 			v := m.View()
-			if !strings.Contains(v, "DOC //") {
-				t.Fatalf("expected MD doc header in style=%s pos=%s", st, pos)
+			if !strings.Contains(v, "DOC [RENDERED] //") {
+				t.Fatalf("expected compiled MD doc header in style=%s pos=%s", st, pos)
 			}
 		}
+	}
+	// Toggle V -> SOURCE -> RENDERED
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'V'}})
+	if !strings.Contains(m.View(), "DOC [SOURCE] //") {
+		t.Fatalf("expected V to toggle to SOURCE view")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'V'}})
+	if !strings.Contains(m.View(), "DOC [RENDERED] //") {
+		t.Fatalf("expected V to toggle back to RENDERED view")
 	}
 	m.cfg.DocBoxStyle = "quote"
 	m.cfg.DocBoxPos = "bottom"
