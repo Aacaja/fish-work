@@ -385,7 +385,7 @@ func (m *AppModel) updateReader(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.prevView = viewReader
 		m.view = viewSources
 		return m, m.startSourceSearch()
-	case "/":
+	case "/", "ctrl+f":
 		m.prevView = viewReader
 		m.view = viewBookSearch
 		m.bookSearchTyping = true

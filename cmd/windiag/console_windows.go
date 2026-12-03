@@ -8,11 +8,9 @@ import (
 )
 
 const (
-	cpUTF8                         = 65001
-	enableVirtualTerminalProcess   = 0x0004
-	enableVirtualTerminalInput     = 0x0200
-	stdOutputHandle                = ^uintptr(11 - 1) // -11
-	stdInputHandle                 = ^uintptr(10 - 1) // -10
+	cpUTF8                       = 65001
+	enableVirtualTerminalProcess = 0x0004
+	stdOutputHandle              = ^uintptr(11 - 1) // -11
 )
 
 var (
@@ -24,7 +22,9 @@ var (
 	procSetConsoleMode     = kernel32.NewProc("SetConsoleMode")
 )
 
-// initPlatformConsole enables UTF-8 codepage and VT100 escape processing on Windows CMD/PowerShell.
+// initPlatformConsole enables UTF-8 codepage and VT100 output processing on Windows CMD/PowerShell.
+// Stdin mode is intentionally left untouched so Bubble Tea's Win32 coninput driver can properly
+// enable ENABLE_MOUSE_INPUT and receive mouse wheel & key events without ConPTY conflicts.
 func initPlatformConsole() {
 	_, _, _ = procSetConsoleOutputCP.Call(uintptr(cpUTF8))
 	_, _, _ = procSetConsoleCP.Call(uintptr(cpUTF8))
@@ -35,15 +35,6 @@ func initPlatformConsole() {
 		if r, _, _ := procGetConsoleMode.Call(outH, uintptr(unsafe.Pointer(&mode))); r != 0 {
 			mode |= enableVirtualTerminalProcess
 			_, _, _ = procSetConsoleMode.Call(outH, uintptr(mode))
-		}
-	}
-
-	inH, _, _ := procGetStdHandle.Call(stdInputHandle)
-	if inH != 0 && inH != ^uintptr(0) {
-		var mode uint32
-		if r, _, _ := procGetConsoleMode.Call(inH, uintptr(unsafe.Pointer(&mode))); r != 0 {
-			mode |= enableVirtualTerminalInput
-			_, _, _ = procSetConsoleMode.Call(inH, uintptr(mode))
 		}
 	}
 }

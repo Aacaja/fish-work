@@ -351,6 +351,34 @@ func (m *AppModel) viewReaderDocMode() string {
 	return strings.Join(out, "\n")
 }
 
+// docBoxYRange returns the [startY, endY) terminal row span occupied by the embedded novel box.
+func (m *AppModel) docBoxYRange() (int, int) {
+	boxH := m.docNovelBoxLines() + 1
+	if m.cfg.DocBoxStyle == "code" || m.cfg.DocBoxStyle == "box" {
+		boxH = m.docNovelBoxLines() + 2
+	}
+	availH := max(m.height-3, boxH+2)
+	const headerOffset = 2 // header + divider
+
+	switch m.cfg.DocBoxPos {
+	case "inline":
+		if m.doc == nil {
+			return -1, -1
+		}
+		start := headerOffset + (m.doc.InlineAt - m.docScroll)
+		return start, start + boxH
+	case "middle":
+		docRows := max(availH-boxH-2, 2)
+		topRows := docRows / 2
+		start := headerOffset + topRows + 1
+		return start, start + boxH
+	default: // "bottom"
+		docRows := max(availH-boxH-1, 2)
+		start := headerOffset + docRows + 1
+		return start, start + boxH
+	}
+}
+
 // --- Markdown File Picker / Path Loader View ---
 
 func (m *AppModel) updateDocPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -396,7 +424,7 @@ func (m *AppModel) updateDocPicker(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.docPickerCursor > 0 {
 			m.docPickerCursor--
 		}
-	case "/":
+	case "/", "ctrl+f":
 		m.docPathTyping = true
 		m.docPathInput.Focus()
 	case "enter":

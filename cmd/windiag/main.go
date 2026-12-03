@@ -11,7 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-var version = "1.2.0"
+var version = "1.2.1"
 
 func main() {
 	initPlatformConsole()
@@ -23,6 +23,7 @@ func main() {
 	titleFlag := flag.String("title", "", "Override disguised terminal window title")
 	dataDirFlag := flag.String("data-dir", "", "Override config/cache storage directory")
 	lowColorFlag := flag.Bool("low-color", false, "Force classic CMD 16-color safe palette")
+	noMouseFlag := flag.Bool("no-mouse", false, "Disable VT mouse tracking (lets VS Code terminal map wheel to arrows)")
 	docFlag := flag.String("doc", "", "Open a local Markdown file or project docs folder with embedded novel box")
 	docStyleFlag := flag.String("doc-style", "", "Embedded box style in --doc mode: quote | code | box")
 	docLinesFlag := flag.Int("doc-lines", 0, "Embedded novel box height in lines in --doc mode (default: 5)")
@@ -80,8 +81,10 @@ func main() {
 
 	opts := []tea.ProgramOption{
 		tea.WithAltScreen(),
-		tea.WithMouseCellMotion(),
 		tea.WithReportFocus(),
+	}
+	if !*noMouseFlag {
+		opts = append(opts, tea.WithMouseCellMotion())
 	}
 
 	p := tea.NewProgram(model, opts...)

@@ -85,7 +85,7 @@ func (m *AppModel) updateShelf(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.shelfLoading = true
 		m.setStatus("syncing shelf...", false)
 		return m, m.cmdLoadShelf(true)
-	case "/":
+	case "/", "ctrl+f":
 		m.prevView = viewShelf
 		m.view = viewSearch
 		m.searchTyping = true

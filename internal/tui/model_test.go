@@ -155,3 +155,58 @@ func TestDocEmbedDualScrollAndPureMDBoss(t *testing.T) {
 	}
 }
 
+func TestChineseIMEAndMouseWheel(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.DefaultConfig()
+	cfg.DocMode = true
+	cfg.DocBoxPos = "bottom"
+	cfg.DocBoxLines = 4
+	m := NewAppModel(cfg, dir, true)
+	m.Update(tea.WindowSizeMsg{Width: 96, Height: 24})
+
+	// Mouse wheel down on bookshelf moves shelfCursor
+	m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Type: tea.MouseWheelDown})
+	if m.shelfCursor != 1 {
+		t.Fatalf("expected shelfCursor=1 after wheel down, got %d", m.shelfCursor)
+	}
+
+	// Chinese IME 、 triggers global search on shelf
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'、'}})
+	if m.view != viewSearch || !m.searchTyping {
+		t.Fatalf("expected Chinese IME 、 to open search, got view=%v typing=%v", m.view, m.searchTyping)
+	}
+
+	// Back to shelf and open book in DocMode
+	m.view = viewShelf
+	m.searchTyping = false
+	cmd := m.openBook(m.books[0])
+	if cmd != nil {
+		msg := cmd()
+		_, cmd2 := m.Update(msg)
+		if cmd2 != nil {
+			m.Update(cmd2())
+		}
+	}
+
+	// Mouse wheel over top MD region scrolls MD document
+	m.Update(tea.MouseMsg{Y: 4, Button: tea.MouseButtonWheelDown, Type: tea.MouseWheelDown})
+	if m.docScroll <= 0 {
+		t.Fatalf("expected wheel at Y=4 to scroll MD doc, got docScroll=%d", m.docScroll)
+	}
+
+	// Mouse wheel inside bottom embedded novel box scrolls novel box
+	boxStart, _ := m.docBoxYRange()
+	origOffset := m.lineOffset
+	m.Update(tea.MouseMsg{Y: boxStart + 1, Button: tea.MouseButtonWheelDown, Type: tea.MouseWheelDown})
+	if m.lineOffset <= origOffset {
+		t.Fatalf("expected wheel inside novel box (Y=%d) to scroll novel, lineOffset=%d", boxStart+1, m.lineOffset)
+	}
+
+	// Chinese IME · triggers boss mode
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'·'}})
+	if !m.bossMode {
+		t.Fatalf("expected Chinese IME · to trigger boss mode")
+	}
+}
+
+

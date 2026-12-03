@@ -68,7 +68,7 @@ func (m *AppModel) updateCatalog(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(items) > 0 {
 			m.catalogCursor = len(items) - 1
 		}
-	case "/":
+	case "/", "ctrl+f":
 		m.catalogTyping = true
 		m.catalogFilter.Focus()
 	case "r":

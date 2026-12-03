@@ -125,7 +125,7 @@ func (m *AppModel) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch k {
-	case "/":
+	case "/", "ctrl+f":
 		m.searchTyping = true
 		m.searchInput.Focus()
 	case "j", "down":

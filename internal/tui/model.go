@@ -325,32 +325,14 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseMsg:
 		m.lastActivity = time.Now()
-		// In DocMode (even while disguised in pure-MD boss mode!), mouse wheel smoothly scrolls the real Markdown document!
-		if m.cfg.DocMode && (m.view == viewReader || (m.bossMode && !m.docBossShowFake)) {
-			if msg.Button == tea.MouseButtonWheelDown {
-				m.scrollDoc(3)
-				return m, nil
-			}
-			if msg.Button == tea.MouseButtonWheelUp {
-				m.scrollDoc(-3)
-				return m, nil
-			}
-		}
-		if m.bossMode {
-			return m, nil
-		}
-		if m.view == viewReader {
-			if msg.Button == tea.MouseButtonWheelDown {
-				return m, m.scrollDown(m.cfg.ScrollStep)
-			}
-			if msg.Button == tea.MouseButtonWheelUp {
-				return m, m.scrollUp(m.cfg.ScrollStep)
-			}
-		}
-		return m, nil
+		return m.handleMouseMsg(msg)
 
 	case tea.KeyMsg:
 		m.lastActivity = time.Now()
+		// Normalize Chinese IME punctuation (e.g. 、-> /, · -> `, ？-> ?) when not typing text
+		if !m.isTypingInput() {
+			msg = normalizeShortcutKeyMsg(msg)
+		}
 		keyStr := msg.String()
 
 		// Emergency zero-trace exit from ANY screen (syncs progress in background best-effort & exits alt screen)
@@ -364,7 +346,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateBossMode(msg)
 		}
 
-		// Instant 1-key Boss Key from ANY view!
+		// Instant 1-key Boss Key from ANY view (works in both EN and CN IME)!
 		if m.isBossKey(keyStr) {
 			return m, m.enterBossMode()
 		}
@@ -681,7 +663,202 @@ func (m *AppModel) isBossKey(keyStr string) bool {
 	if bk == "" {
 		bk = "`"
 	}
-	return keyStr == bk || (bk == "`" && keyStr == "~")
+	return keyStr == bk || (bk == "`" && (keyStr == "~" || keyStr == "·"))
+}
+
+func (m *AppModel) isTypingInput() bool {
+	if m.bossMode || m.showHelp {
+		return false
+	}
+	switch m.view {
+	case viewLogin:
+		return true
+	case viewShelf:
+		return m.filtering
+	case viewCatalog:
+		return m.catalogTyping
+	case viewSearch:
+		return m.searchTyping
+	case viewBookSearch:
+		return m.bookSearchTyping
+	case viewDocPicker:
+		return m.docPathTyping
+	default:
+		return false
+	}
+}
+
+// normalizeShortcutKeyMsg converts common Chinese IME full-width punctuation to ASCII shortcut keys.
+func normalizeShortcutKeyMsg(msg tea.KeyMsg) tea.KeyMsg {
+	if msg.Type != tea.KeyRunes || len(msg.Runes) != 1 {
+		return msg
+	}
+	var mapped rune
+	switch msg.Runes[0] {
+	case '、', '／':
+		mapped = '/'
+	case '·':
+		mapped = '`'
+	case '？':
+		mapped = '?'
+	case '，':
+		mapped = ','
+	case '【':
+		mapped = '['
+	case '】':
+		mapped = ']'
+	case '「', '｛':
+		mapped = '{'
+	case '」', '｝':
+		mapped = '}'
+	default:
+		return msg
+	}
+	msg.Runes = []rune{mapped}
+	return msg
+}
+
+func isWheelUp(msg tea.MouseMsg) bool {
+	return msg.Button == tea.MouseButtonWheelUp || msg.Type == tea.MouseWheelUp
+}
+
+func isWheelDown(msg tea.MouseMsg) bool {
+	return msg.Button == tea.MouseButtonWheelDown || msg.Type == tea.MouseWheelDown
+}
+
+func isLeftClick(msg tea.MouseMsg) bool {
+	return (msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress) || msg.Type == tea.MouseLeft
+}
+
+func (m *AppModel) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	up := isWheelUp(msg)
+	down := isWheelDown(msg)
+
+	// Pure-MD boss mode: mouse wheel seamlessly scrolls the real Markdown document
+	if m.bossMode {
+		if m.cfg.DocMode && !m.docBossShowFake {
+			if down {
+				m.scrollDoc(3)
+			} else if up {
+				m.scrollDoc(-3)
+			}
+		}
+		return m, nil
+	}
+
+	// Left-click in DocMode switches focus cleanly between MD doc and embedded novel box
+	if m.view == viewReader && m.cfg.DocMode && isLeftClick(msg) {
+		boxStart, boxEnd := m.docBoxYRange()
+		if boxStart >= 0 && msg.Y >= boxStart && msg.Y < boxEnd {
+			m.docFocusMD = false
+			m.setStatus("focus:BOX", false)
+		} else {
+			m.docFocusMD = true
+			m.setStatus("focus:MD", false)
+		}
+		return m, nil
+	}
+
+	if !up && !down {
+		return m, nil
+	}
+
+	switch m.view {
+	case viewReader:
+		if m.cfg.DocMode {
+			boxStart, boxEnd := m.docBoxYRange()
+			inBox := boxStart >= 0 && msg.Y >= boxStart && msg.Y < boxEnd
+			m.ensureFallbackDoc()
+			m.doc.Render(max(m.width-2, 24), m.cfg.LowColorMode, m.docRawMode)
+			docScrollable := len(m.doc.Lines) > max(m.height-4, 3)
+
+			// If pointer is inside the embedded novel box (or doc fits on 1 screen), scroll novel box!
+			if inBox || !docScrollable {
+				if down {
+					return m, m.scrollDown(m.cfg.ScrollStep)
+				}
+				return m, m.scrollUp(m.cfg.ScrollStep)
+			}
+			// Otherwise scroll the real Markdown document globally!
+			if down {
+				m.scrollDoc(3)
+			} else {
+				m.scrollDoc(-3)
+			}
+			return m, nil
+		}
+		if down {
+			return m, m.scrollDown(m.cfg.ScrollStep)
+		}
+		return m, m.scrollUp(m.cfg.ScrollStep)
+
+	case viewShelf:
+		books := m.filteredBooks()
+		if len(books) > 0 {
+			if down && m.shelfCursor < len(books)-1 {
+				m.shelfCursor++
+			} else if up && m.shelfCursor > 0 {
+				m.shelfCursor--
+			}
+		}
+	case viewCatalog:
+		items := m.filteredChapters()
+		if len(items) > 0 {
+			if down {
+				m.catalogCursor = min(len(items)-1, m.catalogCursor+3)
+			} else {
+				m.catalogCursor = max(0, m.catalogCursor-3)
+			}
+		}
+	case viewSearch:
+		if len(m.searchResults) > 0 {
+			if down && m.searchCursor < len(m.searchResults)-1 {
+				m.searchCursor++
+			} else if up && m.searchCursor > 0 {
+				m.searchCursor--
+			}
+		}
+	case viewSources:
+		if len(m.sourceResults) > 0 {
+			if down && m.sourceCursor < len(m.sourceResults)-1 {
+				m.sourceCursor++
+			} else if up && m.sourceCursor > 0 {
+				m.sourceCursor--
+			}
+		}
+	case viewBookmarks:
+		if len(m.bookmarks) > 0 {
+			if down && m.bookmarkCursor < len(m.bookmarks)-1 {
+				m.bookmarkCursor++
+			} else if up && m.bookmarkCursor > 0 {
+				m.bookmarkCursor--
+			}
+		}
+	case viewBookSearch:
+		if len(m.bookSearchHits) > 0 {
+			if down && m.bookSearchCursor < len(m.bookSearchHits)-1 {
+				m.bookSearchCursor++
+			} else if up && m.bookSearchCursor > 0 {
+				m.bookSearchCursor--
+			}
+		}
+	case viewSettings:
+		rows := m.settingsRows()
+		if down && m.settingsCursor < len(rows)-1 {
+			m.settingsCursor++
+		} else if up && m.settingsCursor > 0 {
+			m.settingsCursor--
+		}
+	case viewDocPicker:
+		if len(m.docFiles) > 0 {
+			if down && m.docPickerCursor < len(m.docFiles)-1 {
+				m.docPickerCursor++
+			} else if up && m.docPickerCursor > 0 {
+				m.docPickerCursor--
+			}
+		}
+	}
+	return m, nil
 }
 
 func (m *AppModel) enterBossMode() tea.Cmd {
